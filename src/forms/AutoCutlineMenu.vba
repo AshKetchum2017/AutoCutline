@@ -17,11 +17,12 @@ End Sub
 
 Private Sub cmdProcess_Click()
     Dim offsetMm As Double
-    Dim isDieA As Boolean, reverseVertical As Boolean
+    Dim isDieA As Boolean, isHiDie As Boolean, reverseVertical As Boolean
 
     isDieA = Me.optDieA.Value
-    If Not isDieA And Not Me.optHiKiss.Value Then
-        MsgBox "Process saat ini tersedia untuk mode Die A dan HiKiss.", vbExclamation, "AutoCutline"
+    isHiDie = Me.optHiDie.Value
+    If Not isDieA And Not isHiDie And Not Me.optHiKiss.Value Then
+        MsgBox "Pilih mode Die A, HiDie, atau HiKiss.", vbExclamation, "AutoCutline"
         Exit Sub
     End If
 
@@ -34,7 +35,8 @@ Private Sub cmdProcess_Click()
 
     On Error GoTo ProcessFailed
     If isDieA Then reverseVertical = CBool(Me.chkReverse.Value)
-    ACLCreateBoundingBoxLines offsetMm, reverseVertical, includeDieAMarks:=isDieA
+    ACLCreateBoundingBoxLines offsetMm, reverseVertical, includeDieAMarks:=isDieA, _
+                              alternatePathDirections:=isHiDie
     Exit Sub
 
 ProcessFailed:

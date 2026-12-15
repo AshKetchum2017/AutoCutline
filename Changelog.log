@@ -17,3 +17,9 @@
 [Die A dan HiKiss]
 + Mengganti opsi A3 menjadi Die A dan mengaktifkan Process untuk HiKiss dengan garis potong bbox yang sudah ada.
 + Menambahkan garis bantu 5 mm di atas dan di kiri untuk Die A. Garis vertikal berpindah ke sudut bawah saat Reverse aktif. Setiap garis bantu berada di belakang kelompok garis potong searahnya.
+
+[HiDie]
++ Mengaktifkan Process untuk HiDie. Path horizontal bergantian dari kiri ke kanan dan kanan ke kiri. Urutan vertikal mulai dari sisi ujung horizontal terakhir, dengan path pertama bergerak ke atas.
+
+[HiDie - sambungan arah]
+~ HiDie mempertahankan arah pada segmen segaris yang berdekatan dan bisa menyisipkan segmen pendek dari sumbu tetangga di dalam celah. Arah berikutnya berbalik hanya jika panjang curve yang dilalui searah melebihi 50% lebar atau tinggi bbox susunan.

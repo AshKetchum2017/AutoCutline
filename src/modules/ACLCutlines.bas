@@ -7,6 +7,7 @@ Private Const DIE_A_MARK_GAP_MM As Double = 5#
 Private Const DIE_A_MARK_CLEARANCE_MM As Double = 3#
 Private Const DIE_A_HORIZONTAL_INSET_MM As Double = 20#
 Private Const DIE_A_VERTICAL_INSET_MM As Double = 10#
+Private Const HI_DIE_PATH_FRACTION As Double = 0.5
 Private Const MARK_INDEX As Long = 0
 
 Private Type CutSegment
@@ -22,9 +23,15 @@ Private Type TargetBounds
     BottomY As Double
 End Type
 
+Private Type CutAxis
+    FirstPath As Long
+    LastPath As Long
+End Type
+
 Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
                                      Optional ByVal reverseVertical As Boolean = False, _
-                                     Optional ByVal includeDieAMarks As Boolean = False)
+                                     Optional ByVal includeDieAMarks As Boolean = False, _
+                                     Optional ByVal alternatePathDirections As Boolean = False)
     Dim doc As Document
     Dim selectedShapes As ShapeRange
     Dim targetLayer As Layer
@@ -65,7 +72,11 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     End If
     horizontalCount = PlanCutSegments(horizontal, targets, targetCount, offset, tolerance, True)
     verticalCount = PlanCutSegments(vertical, targets, targetCount, offset, tolerance, False)
-    If reverseVertical Then ReverseVerticalPaths vertical, verticalCount
+    If alternatePathDirections Then
+        ArrangeHiDiePaths horizontal, horizontalCount, vertical, verticalCount, targets, targetCount, tolerance
+    ElseIf reverseVertical Then
+        ReverseVerticalPaths vertical, verticalCount
+    End If
 
     Set lineColor = Application.CreateRGBColor(255, 0, 0)
     firstSegment = 1
@@ -148,17 +159,8 @@ Private Sub PlanDieAMarks(ByRef targets() As TargetBounds, ByVal count As Long, 
     Dim length As Double, gap As Double, minimumGap As Double
     Dim horizontalInset As Double, verticalInset As Double
     Dim width As Double, height As Double, markStart As Double
-    Dim i As Long
 
-    bounds = targets(1)
-    For i = 2 To count
-        With targets(i)
-            If .LeftX < bounds.LeftX Then bounds.LeftX = .LeftX
-            If .RightX > bounds.RightX Then bounds.RightX = .RightX
-            If .TopY > bounds.TopY Then bounds.TopY = .TopY
-            If .BottomY < bounds.BottomY Then bounds.BottomY = .BottomY
-        End With
-    Next i
+    bounds = CombinedTargetBounds(targets, count)
 
     length = DIE_A_MARK_LENGTH_MM * unitPerMm
     gap = DIE_A_MARK_GAP_MM * unitPerMm
@@ -183,36 +185,221 @@ Private Sub PlanDieAMarks(ByRef targets() As TargetBounds, ByVal count As Long, 
     End If
 End Sub
 
-Private Sub ReverseVerticalPaths(ByRef segments() As CutSegment, ByVal count As Long)
-    Dim first As Long, last As Long, i As Long, j As Long
-    Dim startAt As Double, savedSegment As CutSegment
+Private Function CombinedTargetBounds(ByRef targets() As TargetBounds, ByVal count As Long) As TargetBounds
+    Dim bounds As TargetBounds, i As Long
 
-    For i = 1 To count
-        With segments(i)
-            startAt = .StartAt
-            .StartAt = .EndAt
-            .EndAt = startAt
+    bounds = targets(1)
+    For i = 2 To count
+        With targets(i)
+            If .LeftX < bounds.LeftX Then bounds.LeftX = .LeftX
+            If .RightX > bounds.RightX Then bounds.RightX = .RightX
+            If .TopY > bounds.TopY Then bounds.TopY = .TopY
+            If .BottomY < bounds.BottomY Then bounds.BottomY = .BottomY
         End With
     Next i
+    CombinedTargetBounds = bounds
+End Function
 
-    ' The planner gives all segments of a column the same axis.
+Private Sub ArrangeHiDiePaths(ByRef horizontal() As CutSegment, ByVal horizontalCount As Long, _
+                              ByRef vertical() As CutSegment, ByVal verticalCount As Long, _
+                              ByRef targets() As TargetBounds, ByVal targetCount As Long, ByVal tolerance As Double)
+    Dim bounds As TargetBounds, halfWidth As Double, halfHeight As Double
+    Dim fromRight As Boolean
+
+    bounds = CombinedTargetBounds(targets, targetCount)
+    halfWidth = (bounds.RightX - bounds.LeftX) * HI_DIE_PATH_FRACTION
+    halfHeight = (bounds.TopY - bounds.BottomY) * HI_DIE_PATH_FRACTION
+    OrderHiDieSweep horizontal, horizontalCount, halfWidth, halfHeight, tolerance, False, True
+    With horizontal(horizontalCount)
+        fromRight = (.EndAt > .StartAt)
+    End With
+    OrderHiDieSweep vertical, verticalCount, halfHeight, halfWidth, tolerance, fromRight, False
+End Sub
+
+Private Sub OrderHiDieSweep(ByRef segments() As CutSegment, ByVal count As Long, _
+                            ByVal halfSpan As Double, ByVal halfAcross As Double, ByVal tolerance As Double, _
+                            ByVal fromLastAxis As Boolean, ByVal forward As Boolean)
+    Dim axes() As CutAxis, axisCount As Long, axisIndex As Long
+    Dim first As Long, last As Long, firstAxis As Long, lastAxis As Long, axisStep As Long
+    Dim bridgeAfter() As Long, isBridge() As Boolean
+    Dim ordered() As CutSegment, written As Long, i As Long
+
+    ReDim axes(1 To count)
+    ReDim bridgeAfter(1 To count)
+    ReDim isBridge(1 To count)
+    ReDim ordered(1 To count)
     first = 1
     Do While first <= count
-        last = first
-        Do While last < count
-            If segments(last + 1).Axis <> segments(first).Axis Then Exit Do
-            last = last + 1
-        Loop
-        i = first
-        j = last
-        Do While i < j
-            savedSegment = segments(i)
-            segments(i) = segments(j)
-            segments(j) = savedSegment
-            i = i + 1
-            j = j - 1
-        Loop
+        last = LastPathOnAxis(segments, first, count)
+        axisCount = axisCount + 1
+        axes(axisCount).FirstPath = first
+        axes(axisCount).LastPath = last
         first = last + 1
+    Loop
+
+    firstAxis = 1
+    lastAxis = axisCount
+    axisStep = 1
+    If fromLastAxis Then
+        firstAxis = axisCount
+        lastAxis = 1
+        axisStep = -1
+    End If
+
+    For axisIndex = firstAxis To lastAxis Step axisStep
+        first = axes(axisIndex).FirstPath
+        ' Keep the perimeter paths in their own sweep positions.
+        If axisIndex > 1 And axisIndex < axisCount And first = axes(axisIndex).LastPath Then
+            AttachHiDieBridge segments, axes, axisIndex, axisStep, _
+                              halfSpan, halfAcross, tolerance, bridgeAfter, isBridge
+        End If
+    Next axisIndex
+
+    For axisIndex = firstAxis To lastAxis Step axisStep
+        first = axes(axisIndex).FirstPath
+        last = axes(axisIndex).LastPath
+        If Not isBridge(first) Then
+            OrderHiDieAxis segments, first, last, bridgeAfter, halfSpan, tolerance, forward, ordered, written
+        End If
+    Next axisIndex
+
+    For i = 1 To count
+        segments(i) = ordered(i)
+    Next i
+End Sub
+
+Private Sub AttachHiDieBridge(ByRef segments() As CutSegment, ByRef axes() As CutAxis, _
+                              ByVal axisIndex As Long, ByVal axisStep As Long, ByVal halfSpan As Double, _
+                              ByVal halfAcross As Double, ByVal tolerance As Double, _
+                              ByRef bridgeAfter() As Long, ByRef isBridge() As Boolean)
+    Dim candidate As Long, neighbor As Long, side As Long, i As Long, bestGap As Long
+    Dim distance As Double, bestDistance As Double
+
+    candidate = axes(axisIndex).FirstPath
+    bestDistance = halfAcross
+    ' On equal distances, prefer the next axis in the sweep, as in the orange path.
+    For side = 1 To -1 Step -2
+        neighbor = axisIndex + side * axisStep
+        distance = Abs(segments(candidate).Axis - segments(axes(neighbor).FirstPath).Axis)
+        If distance < bestDistance - tolerance Then
+            For i = axes(neighbor).FirstPath To axes(neighbor).LastPath - 1
+                If bridgeAfter(i) = 0 And IsCloseHiDieGap(segments, i, halfSpan, tolerance) Then
+                    If segments(candidate).StartAt >= segments(i).EndAt - tolerance And _
+                       segments(candidate).EndAt <= segments(i + 1).StartAt + tolerance Then
+                        bestDistance = distance
+                        bestGap = i
+                        Exit For
+                    End If
+                End If
+            Next i
+        End If
+    Next side
+
+    If bestGap <> 0 Then
+        bridgeAfter(bestGap) = candidate
+        isBridge(candidate) = True
+    End If
+End Sub
+
+Private Function IsCloseHiDieGap(ByRef segments() As CutSegment, ByVal earlierIndex As Long, _
+                                 ByVal halfSpan As Double, ByVal tolerance As Double) As Boolean
+    IsCloseHiDieGap = (segments(earlierIndex + 1).StartAt - segments(earlierIndex).EndAt < halfSpan - tolerance)
+End Function
+
+Private Sub OrderHiDieAxis(ByRef segments() As CutSegment, ByVal first As Long, ByVal last As Long, _
+                            ByRef bridgeAfter() As Long, ByVal halfSpan As Double, ByVal tolerance As Double, _
+                            ByRef forward As Boolean, ByRef ordered() As CutSegment, ByRef written As Long)
+    Dim fromIndex As Long, toIndex As Long, pathStep As Long
+    Dim i As Long, gapIndex As Long, bridge As Long
+    Dim cutLength As Double
+
+    Do While first <= last
+        If forward Then
+            pathStep = 1
+            fromIndex = first
+            toIndex = first
+            Do While toIndex < last
+                If Not IsCloseHiDieGap(segments, toIndex, halfSpan, tolerance) Then Exit Do
+                toIndex = toIndex + 1
+            Loop
+            first = toIndex + 1
+        Else
+            pathStep = -1
+            fromIndex = last
+            toIndex = last
+            Do While toIndex > first
+                If Not IsCloseHiDieGap(segments, toIndex - 1, halfSpan, tolerance) Then Exit Do
+                toIndex = toIndex - 1
+            Loop
+            last = toIndex - 1
+        End If
+
+        cutLength = 0#
+        For i = fromIndex To toIndex Step pathStep
+            AppendHiDiePath ordered, written, segments(i), forward, cutLength
+            If i <> toIndex Then
+                gapIndex = i
+                If Not forward Then gapIndex = i - 1
+                bridge = bridgeAfter(gapIndex)
+                If bridge <> 0 Then AppendHiDiePath ordered, written, segments(bridge), forward, cutLength
+            End If
+        Next i
+        If cutLength > halfSpan + tolerance Then forward = Not forward
+    Loop
+End Sub
+
+Private Sub AppendHiDiePath(ByRef ordered() As CutSegment, ByRef written As Long, ByRef segment As CutSegment, _
+                            ByVal forward As Boolean, ByRef cutLength As Double)
+    written = written + 1
+    ordered(written) = segment
+    If Not forward Then ReversePathDirection ordered(written)
+    cutLength = cutLength + (segment.EndAt - segment.StartAt)
+End Sub
+
+Private Sub ReverseVerticalPaths(ByRef segments() As CutSegment, ByVal count As Long)
+    Dim first As Long, last As Long, i As Long
+
+    For i = 1 To count
+        ReversePathDirection segments(i)
+    Next i
+
+    first = 1
+    Do While first <= count
+        last = LastPathOnAxis(segments, first, count)
+        ReversePathOrder segments, first, last
+        first = last + 1
+    Loop
+End Sub
+
+Private Function LastPathOnAxis(ByRef segments() As CutSegment, ByVal first As Long, ByVal count As Long) As Long
+    Dim last As Long
+
+    ' The planner gives all segments of a column the same axis.
+    last = first
+    Do While last < count
+        If segments(last + 1).Axis <> segments(first).Axis Then Exit Do
+        last = last + 1
+    Loop
+    LastPathOnAxis = last
+End Function
+
+Private Sub ReversePathDirection(ByRef segment As CutSegment)
+    Dim startAt As Double
+
+    startAt = segment.StartAt
+    segment.StartAt = segment.EndAt
+    segment.EndAt = startAt
+End Sub
+
+Private Sub ReversePathOrder(ByRef segments() As CutSegment, ByVal first As Long, ByVal last As Long)
+    Dim savedSegment As CutSegment
+
+    Do While first < last
+        savedSegment = segments(first)
+        segments(first) = segments(last)
+        segments(last) = savedSegment
+        first = first + 1
+        last = last - 1
     Loop
 End Sub
 
