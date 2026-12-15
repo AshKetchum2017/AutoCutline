@@ -64,6 +64,8 @@ Process membuat group **AutoCutline - Cutline** dengan urutan curve sesuai Z-ord
 
 Hasil dan pengelompokan satu Process berada dalam **satu langkah Undo**. Seleksi dikosongkan setelah Process berhasil. Jika halaman sudah memiliki satu group Cutline AutoCutline dengan bentuk, urutan, arah, dan outline yang sesuai, Process memakai hasil itu dan mengosongkan seleksi. Group dan layer-nya harus terlihat, dan layer harus bisa dicetak. Jika hasil yang terkait dengan himpunan target yang sama berbeda atau hasil yang cocok belum tersedia untuk produksi, Process berhenti agar hasil lama bisa diperiksa.
 
+Process juga berhenti jika garis horizontal atau vertikal yang direncanakan bertumpuk sepanjang lebih dari **0,001 mm** dengan garis dari group Cutline AutoCutline lain pada halaman aktif. Ini berlaku untuk pilihan target berbeda yang berbagi sebagian jalur potong. Pertemuan di satu titik seperti persilangan dan sambungan T tetap diizinkan.
+
 Jika penulisan gagal, macro mencoba membatalkan perubahan proses tersebut. Periksa dokumen jika macro melaporkan pembersihan yang belum lengkap. Alasan desain dan batas tiap pemeriksaan dijelaskan di [Preferensi dan Metode](docs/preferensi-dan-metode.md).
 
 ## Pemasangan dari Source

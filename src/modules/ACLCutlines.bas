@@ -261,6 +261,8 @@ Private Function HasReusableCutline(ByVal page As Page, ByVal targetKey As Strin
                                      ByVal firstSegment As Long, ByVal outputCount As Long, _
                                      ByVal outlineWidth As Double, ByVal tolerance As Double) As Boolean
     Dim group As Shape
+    Dim horizontalByAxis() As CutSegment, verticalByAxis() As CutSegment
+    Dim overlapIndexReady As Boolean
 
     For Each group In page.Shapes
         If AutoCutlineGroupRole(group) = CUTLINE_GROUP_ROLE Then
@@ -278,14 +280,105 @@ Private Function HasReusableCutline(ByVal page As Page, ByVal targetKey As Strin
                     Err.Raise vbObjectError + 5614, , "Halaman ini sudah memiliki lebih dari satu group Cutline yang sama."
                 End If
                 HasReusableCutline = True
-            ElseIf group.Properties.Exists(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX) Then
-                If CStr(group.Properties.Item(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX)) = targetKey Then
-                    Err.Raise vbObjectError + 5615, , _
-                              "Target ini sudah memiliki Cutline yang berbeda. Pindahkan group lama ke halaman lain atau hapus sebelum Process ulang."
+            Else
+                If group.Properties.Exists(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX) Then
+                    If CStr(group.Properties.Item(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX)) = targetKey Then
+                        Err.Raise vbObjectError + 5615, , _
+                                  "Target ini sudah memiliki Cutline yang berbeda. Pindahkan group lama ke halaman lain atau hapus sebelum Process ulang."
+                    End If
+                End If
+                If Not overlapIndexReady Then
+                    CopyCutlinesByAxis horizontal, firstSegment, horizontalCount, horizontalByAxis
+                    CopyCutlinesByAxis vertical, firstSegment, verticalCount, verticalByAxis
+                    overlapIndexReady = True
+                End If
+                If CutlineGroupOverlaps(group, horizontalByAxis, verticalByAxis, tolerance) Then
+                    Err.Raise vbObjectError + 5618, , _
+                              "Rencana garis potong bertumpuk dengan group Cutline yang sudah ada pada halaman ini. Periksa hasil lama sebelum Process ulang."
                 End If
             End If
         End If
     Next group
+End Function
+
+Private Sub CopyCutlinesByAxis(ByRef planned() As CutSegment, ByVal first As Long, ByVal last As Long, _
+                               ByRef byAxis() As CutSegment)
+    Dim i As Long, index As Long
+
+    ReDim byAxis(1 To last - first + 1)
+    For i = first To last
+        index = i - first + 1
+        byAxis(index) = planned(i)
+        If byAxis(index).StartAt > byAxis(index).EndAt Then ReversePathDirection byAxis(index)
+    Next i
+    SortSegments byAxis, 1, UBound(byAxis), True
+End Sub
+
+Private Function CutlineGroupOverlaps(ByVal candidate As Shape, ByRef horizontalByAxis() As CutSegment, _
+                                      ByRef verticalByAxis() As CutSegment, ByVal tolerance As Double) As Boolean
+    Dim child As Shape, curve As Curve, edge As Segment
+    Dim startX As Double, startY As Double, endX As Double, endY As Double
+
+    Select Case candidate.Type
+        Case cdrGroupShape
+            For Each child In candidate.Shapes
+                If CutlineGroupOverlaps(child, horizontalByAxis, verticalByAxis, tolerance) Then
+                    CutlineGroupOverlaps = True
+                    Exit Function
+                End If
+            Next child
+        Case cdrCurveShape
+            Set curve = candidate.DisplayCurve
+            For Each edge In curve.Segments
+                If edge.Type = cdrLineSegment Then
+                    edge.StartNode.GetPosition startX, startY
+                    edge.EndNode.GetPosition endX, endY
+                    If Abs(startY - endY) <= tolerance And Abs(startX - endX) > tolerance Then
+                        CutlineGroupOverlaps = CutlineOverlapsOnAxis(horizontalByAxis, -(startY + endY) / 2#, _
+                                                                    startX, endX, tolerance)
+                    ElseIf Abs(startX - endX) <= tolerance And Abs(startY - endY) > tolerance Then
+                        CutlineGroupOverlaps = CutlineOverlapsOnAxis(verticalByAxis, (startX + endX) / 2#, _
+                                                                    -startY, -endY, tolerance)
+                    End If
+                    If CutlineGroupOverlaps Then Exit Function
+                End If
+            Next edge
+    End Select
+End Function
+
+Private Function CutlineOverlapsOnAxis(ByRef byAxis() As CutSegment, ByVal axis As Double, _
+                                      ByVal startAt As Double, ByVal endAt As Double, _
+                                      ByVal tolerance As Double) As Boolean
+    Dim first As Long, last As Long, middle As Long, i As Long
+    Dim swap As Double
+
+    If startAt > endAt Then
+        swap = startAt
+        startAt = endAt
+        endAt = swap
+    End If
+
+    ' Restrict the interval comparisons to axes that can coincide with the existing line.
+    first = 1
+    last = UBound(byAxis) + 1
+    Do While first < last
+        middle = first + (last - first) \ 2
+        If axis - byAxis(middle).Axis > tolerance Then
+            first = middle + 1
+        Else
+            last = middle
+        End If
+    Loop
+
+    For i = first To UBound(byAxis)
+        With byAxis(i)
+            If .Axis - axis > tolerance Then Exit For
+            If .EndAt - .StartAt > tolerance And .EndAt - startAt > tolerance And endAt - .StartAt > tolerance Then
+                CutlineOverlapsOnAxis = True
+                Exit Function
+            End If
+        End With
+    Next i
 End Function
 
 Private Function CutlineGroupMatches(ByVal group As Shape, ByRef horizontal() As CutSegment, _

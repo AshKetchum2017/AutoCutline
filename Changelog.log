@@ -45,3 +45,6 @@
 [Layer produksi]
 ~ Process berhenti jika cutline yang cocok tersembunyi atau berada pada layer non-printable.
 ~ Group Target tetap dibuat pada layer sumber ketika layer Cutline berbeda, lalu layer aktif dikembalikan.
+
+[Cutline bertumpuk antarhasil]
++ Menghentikan Process sebelum menggambar jika rencana garis bertumpuk dengan garis horizontal atau vertikal dari group Cutline lain pada halaman aktif, termasuk saat pilihan hanya berbagi sebagian petak.
