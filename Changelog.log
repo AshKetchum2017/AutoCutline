@@ -48,3 +48,9 @@
 
 [Cutline bertumpuk antarhasil]
 + Menghentikan Process sebelum menggambar jika rencana garis bertumpuk dengan garis horizontal atau vertikal dari group Cutline lain pada halaman aktif, termasuk saat pilihan hanya berbagi sebagian petak.
+
+[HiDie - jarak perpindahan]
+~ Memilih attachment dan sisi awal vertikal berdasarkan total perpindahan antar-curve. Urutan biasa diutamakan jika jaraknya setara.
+
+[HiDie - urutan pada susunan bertingkat]
+~ HiDie dapat menyisipkan dua segmen vertikal pendek pada celah tepi awal. Segmen pendek juga dapat dipotong sesudah dua bagian kolom berikutnya jika perpindahan menjadi lebih pendek.

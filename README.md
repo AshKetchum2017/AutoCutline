@@ -37,14 +37,16 @@ Jika panjang sisi tidak cukup untuk inset dan garis 5 mm, garis bantu dipusatkan
 HiDie memakai geometri garis potong yang sama dengan HiKiss. Bedanya ada pada arah path dan urutan curve dalam Z-order:
 
 1. Lintasan horizontal dimulai dari baris paling atas dengan arah kiri ke kanan. Segmen yang segaris dapat diteruskan searah jika celahnya kurang dari separuh lebar bbox gabungan untuk horizontal atau separuh tingginya untuk vertikal.
-2. Segmen tunggal dari sumbu tetangga dapat disisipkan jika seluruh segmen muat di celah dan jarak antarsumbunya kurang dari separuh bentang pada arah melintang. Segmen di sumbu terluar tetap pada urutan lintasannya. Jika kedua tetangga sama dekat, HiDie mendahulukan sumbu berikutnya menurut arah sweep. Segmen sisipan tetap berupa curve terpisah.
+2. Segmen tunggal dari sumbu tetangga dapat disisipkan jika seluruh segmen muat di celah dan jarak antarsumbunya kurang dari separuh bentang pada arah melintang. Segmen di sumbu terluar tetap pada urutan lintasannya. Jika kedua tetangga sama dekat, HiDie mendahulukan sumbu berikutnya menurut arah sweep. Pada awal sweep vertikal, dua segmen pendek yang mengikuti undakan tepi juga dapat disisipkan searah di antara dua bagian garis terluar jika rute lebih pendek. Setiap sisipan tetap berupa curve terpisah.
 3. Arah lintasan berikutnya berbalik jika total panjang curve yang dilalui melebihi **50% lebar bbox gabungan** untuk horizontal atau **50% tinggi bbox gabungan** untuk vertikal, dengan toleransi numerik **0,001 mm**. Panjang perpindahan di celah tidak dihitung.
-4. Setelah sweep horizontal selesai, sweep vertikal dimulai dari sisi tempat path horizontal terakhir berakhir. Path vertikal pertama berjalan dari bawah ke atas.
-5. Segmen vertikal pendek yang berada dekat ujung garis panjang dapat dilalui sebelum atau sesudah garis itu, searah dengan path-nya. HiDie memeriksa garis panjang terdekat di tiap sisi dan mendahulukan garis di depan sesuai urutan sweep jika jaraknya sama. Segmen pendek tetap berupa curve terpisah.
+4. Setelah sweep horizontal selesai, HiDie mengutamakan sisi tempat path horizontal terakhir berakhir. Sisi lain dapat dipilih jika titik awalnya sama dekat atau lebih dekat dan total perpindahan lebih pendek. Path vertikal pertama berjalan dari bawah ke atas.
+5. Segmen vertikal pendek yang berada dekat ujung garis panjang dapat dilalui sebelum atau sesudah garis itu, searah dengan path-nya. HiDie memeriksa garis panjang terdekat di tiap sisi dan mendahulukan garis di depan sesuai urutan sweep jika jaraknya sama. Segmen pendek juga bisa dipindah sesudah dua potongan searah di kolom berikutnya jika perpindahan masuk dan keluarnya lebih pendek. Segmen pendek tetap berupa curve terpisah.
 
 Macro menata arah curve dan Z-order di CorelDRAW. Urutan yang dipakai mesin atau software cutting perlu diperiksa pada alur ekspor dan produksi yang digunakan.
 
 Sebelum membuat kurva, HiDie memeriksa bahwa setiap segmen yang direncanakan masuk ke urutan potong tepat satu kali. Jika urutan tidak lengkap atau tidak valid, Process berhenti sebelum membuat hasil.
+
+Jika tersedia dua attachment yang memenuhi syarat, HiDie dapat membandingkan alternatifnya berdasarkan total jarak perpindahan antar-curve. Saat total setara, urutan biasa diutamakan.
 
 ## Aturan Garis dan Offset
 

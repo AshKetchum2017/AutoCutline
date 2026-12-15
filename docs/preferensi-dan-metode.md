@@ -23,7 +23,9 @@ Group hasil baru menyimpan kunci dari `StaticID` petak sumber yang diurutkan. Ku
 - `MergeSegments` mengelompokkan sumbu dengan toleransi 0,001 mm dan menyatukan interval yang bertemu. Tepi petak yang berdampingan cukup dipotong sekali.
 - `PlanCutSegments` menggabungkan tepi dasar sebelum menghitung perpanjangan offset. `ExtendCutSegment` memotong offset saat garis akan memasuki interior bbox petak terpilih, sehingga sambungan T berhenti di batas petak dan perpanjangan di perimeter tetap tersedia. Perhitungan ini memakai bbox terpilih saja. Pemeriksaan collision saat ini membandingkan segmen dengan seluruh bbox sumber.
 - HiKiss memakai urutan dasar. Die A dapat membalik path vertikal beserta urutan segmen satu kolom, dan menambahkan dua garis bantu. Semua garis memakai outline CMYK `0,100,100,0`.
-- HiDie menata ulang curve yang sudah direncanakan. Segmen segaris yang berdekatan dan sisipan yang memenuhi syarat dipotong searah. Arah berikutnya berubah setelah panjang potong searah melampaui 50% lebar atau tinggi bbox gabungan. Jarak melintasi celah tidak dihitung. Sisi awal sweep vertikal mengikuti arah ujung horizontal terakhir. Validasi memastikan setiap segmen masuk tepat satu kali sebelum dokumen berubah.
+- HiDie menata ulang curve yang sudah direncanakan. Segmen segaris yang berdekatan dan sisipan yang memenuhi syarat dipotong searah. Arah berikutnya berubah setelah panjang potong searah melampaui 50% lebar atau tinggi bbox gabungan. Jarak melintasi celah dikecualikan dari hitungan 50%. Validasi memastikan setiap segmen masuk tepat satu kali sebelum dokumen berubah.
+- `ArrangeHiDiePaths` membandingkan paling banyak 16 kombinasi pilihan attachment horizontal, attachment vertikal, sisi awal vertikal, dan sisipan pada celah tepi awal. `AttachHiDiePerimeterGap` hanya memeriksa dua sumbu pertama di sebelah dalam tepi. Sisipan dua segmen berlaku saat ujungnya bertemu sesuai urutan undakan, dalam toleransi yang mencakup perpanjangan offset. Panjang kedua segmen ikut dihitung untuk aturan 50%.
+- `MoveHiDieShortPaths` membandingkan posisi segmen pendek sebelum dan sesudah dua potongan searah di kolom berikutnya dengan menghitung seluruh perpindahan yang berubah. Pemindahan hanya dilakukan jika jarak berkurang dan semua arah path dipertahankan. Skor akhir memakai jumlah jarak lurus antar-curve, termasuk perpindahan dari horizontal terakhir ke vertikal pertama. Sisi seberang hanya dinilai jika titik awalnya sama dekat atau lebih dekat dari ujung horizontal. Saat jarak setara, pilihan yang dinilai lebih dulu dipakai. Skor mengukur jarak perpindahan geometris.
 
 ## Alur kode dan verifikasi
 
@@ -38,5 +40,4 @@ Pisahkan hasil simulasi dari compile VBE dan uji CorelDRAW. Untuk perubahan prod
 
 ## Evaluasi berikutnya
 
-- Bandingkan attachment dan sisi awal sweep vertikal dengan total jarak perpindahan, sambil menjaga arah dan urutan yang telah diterima pada fixture lama.
 - Ukur waktu collision pada susunan rapat dan tidak teratur sebelum mengubah pencarian kandidat bbox. Periksa hasil dengan fixture sambungan T, celah, serta perimeter.
