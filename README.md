@@ -1,0 +1,20 @@
+# AutoCutline
+
+Macro CorelDRAW VBA untuk membuat garis potong horizontal dan vertikal dari bounding box (bbox) rectangle dan objek petak.
+
+## Cara pakai
+
+1. Jalankan macro `AutoCutline` untuk membuka `AutoCutlineMenu`.
+2. Pada halaman aktif, pilih setiap petak yang akan diproses. Jika semua petak dipilih sebagai satu group, macro membaca satu bbox untuk seluruh group.
+3. Isi **Offset** dalam mm. Nilai awalnya `2`. Masukkan `0` agar ujung garis berhenti tepat di batas bbox. Pecahan dapat ditulis dengan koma atau titik.
+4. Klik **Process**. Hasil dibuat sebagai curve terbuka berwarna merah pada layer halaman yang aktif, terlihat, dan bisa diedit. Seleksi objek sumber dipulihkan setelah proses.
+
+Garis mengikuti bbox tanpa ketebalan outline objek. Tepi yang segaris dan bersambung menghasilkan satu curve, termasuk saat perpanjangan ujung saling menyentuh. Offset memperpanjang kedua ujung sepanjang arah garis. Posisi garis horizontal atau vertikal tetap mengikuti sisi bbox.
+
+Pada grid rapat 6 kolom × 9 baris, hasilnya 17 curve. Dari belakang ke depan, garis 1–10 adalah horizontal dari atas ke bawah, diikuti garis 11–17 yang vertikal dari kiri ke kanan. Hasil berada dalam satu grup perintah Undo.
+
+## Pemasangan
+
+Salin kode `src/modules/ACLCutlines.bas` ke standard module `ACLCutlines`. Gunakan kode `src/forms/AutoCutlineMenu.vba` pada UserForm `AutoCutlineMenu` yang sudah ada, dan gunakan `src/wizard/AutoCutlineWizard.bas` sebagai sumber macro pembuka. Workspace menyediakan source kode form.
+
+Tahap bbox memakai aturan yang sama untuk A3, HiDie, dan HiKiss. Compile di VBE dan pengujian lengkap lewat tombol **Process** masih pending.
