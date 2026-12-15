@@ -11,6 +11,7 @@ Private Const HI_DIE_PATH_FRACTION As Double = 0.5
 Private Const MARK_INDEX As Long = 0
 Private Const GROUP_PROPERTY As String = "Rin.AutoCutline"
 Private Const GROUP_ROLE_INDEX As Long = 1
+Private Const GROUP_TARGET_KEY_INDEX As Long = 2
 Private Const TARGET_GROUP_ROLE As String = "Targets"
 Private Const CUTLINE_GROUP_ROLE As String = "Cutlines"
 
@@ -21,6 +22,7 @@ Private Type CutSegment
 End Type
 
 Private Type TargetBounds
+    ShapeId As Long
     LeftX As Double
     RightX As Double
     TopY As Double
@@ -37,6 +39,7 @@ Private Type HiDieAttachment
     AtStart As Long
     AtEnd As Long
     IsAttached As Boolean
+    WasEmitted As Boolean
 End Type
 
 Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
@@ -57,6 +60,7 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     Dim i As Long, createdCount As Long
     Dim operation As String, errorNumber As Long, errorDescription As String
     Dim cleanupFailed As Boolean, sourceGroupingStarted As Boolean
+    Dim targetKey As String
 
     If offsetMm < 0# Then
         Err.Raise vbObjectError + 5601, , "Offset minimal 0 mm."
@@ -83,6 +87,7 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     If targetCount = 0 Then
         Err.Raise vbObjectError + 5605, , "Pilihan tidak memiliki objek dengan bbox yang berisi luas."
     End If
+    ValidateTargetOverlap targets, targetCount, tolerance
     horizontalCount = PlanCutSegments(horizontal, targets, targetCount, offset, tolerance, True)
     verticalCount = PlanCutSegments(vertical, targets, targetCount, offset, tolerance, False)
     If alternatePathDirections Then
@@ -91,7 +96,6 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
         ReverseVerticalPaths vertical, verticalCount
     End If
 
-    Set lineColor = Application.CreateCMYKColor(0, 100, 100, 0)
     firstSegment = 1
     outputCount = horizontalCount + verticalCount
     If includeDieAMarks Then
@@ -100,10 +104,19 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
         firstSegment = MARK_INDEX
         outputCount = outputCount + 2
     End If
+    outlineWidth = OUTLINE_WIDTH_MM * unitPerMm
+    targetKey = CutlineTargetKey(targets, targetCount)
+    If HasReusableCutline(doc.ActivePage, targetKey, horizontal, horizontalCount, vertical, verticalCount, _
+                          firstSegment, outputCount, outlineWidth, tolerance) Then
+        doc.ClearSelection
+        MsgBox "Cutline yang sesuai sudah ada pada halaman aktif.", vbInformation, "AutoCutline"
+        Exit Sub
+    End If
+
+    Set lineColor = Application.CreateCMYKColor(0, 100, 100, 0)
     Set solidStyle = Application.OutlineStyles(0)
     ' CorelDRAW 2024 rejects Nothing in the StartArrow and EndArrow setters.
     Set noArrow = Application.ArrowHeads(0)
-    outlineWidth = OUTLINE_WIDTH_MM * unitPerMm
     ReDim created(1 To outputCount)
     Set outputShapes = New ShapeRange
 
@@ -137,6 +150,7 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     GroupInStackOrder outputShapes, targetLayer, cutlineGroup
     cutlineGroup.Name = "AutoCutline - Cutline"
     cutlineGroup.Properties.Item(GROUP_PROPERTY, GROUP_ROLE_INDEX) = CUTLINE_GROUP_ROLE
+    cutlineGroup.Properties.Item(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX) = targetKey
 
     operation = "Memeriksa posisi target"
     Set sourceLayer = ContiguousTargetLayer(targetRoots)
@@ -148,12 +162,8 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
         sourceGroup.Properties.Item(GROUP_PROPERTY, GROUP_ROLE_INDEX) = TARGET_GROUP_ROLE
     End If
 
-    operation = "Memulihkan seleksi objek sumber"
-    If sourceGroup Is Nothing Then
-        targetRoots.CreateSelection
-    Else
-        sourceGroup.CreateSelection
-    End If
+    operation = "Mengosongkan seleksi"
+    doc.ClearSelection
     operation = "Menutup grup Undo"
     doc.EndCommandGroup
     Exit Sub
@@ -191,6 +201,132 @@ WriteFailed:
               operation & " gagal (0x" & Hex$(errorNumber) & "). " & errorDescription
 End Sub
 
+Private Sub ValidateTargetOverlap(ByRef targets() As TargetBounds, ByVal count As Long, ByVal tolerance As Double)
+    Dim i As Long, j As Long
+
+    For i = 1 To count - 1
+        For j = i + 1 To count
+            If TargetBoxesOverlap(targets(i), targets(j), tolerance) Then
+                Err.Raise vbObjectError + 5613, , _
+                          "BBox target ke-" & i & " dan ke-" & j & " saling tumpang tindih. Periksa susunan sebelum Process."
+            End If
+        Next j
+    Next i
+End Sub
+
+Private Function TargetBoxesOverlap(ByRef a As TargetBounds, ByRef b As TargetBounds, _
+                                    ByVal tolerance As Double) As Boolean
+    If a.RightX - a.LeftX <= tolerance Or b.RightX - b.LeftX <= tolerance Or _
+       a.TopY - a.BottomY <= tolerance Or b.TopY - b.BottomY <= tolerance Then Exit Function
+    If a.RightX - b.LeftX <= tolerance Or b.RightX - a.LeftX <= tolerance Or _
+       a.TopY - b.BottomY <= tolerance Or b.TopY - a.BottomY <= tolerance Then Exit Function
+
+    ' Coincident boxes share exactly the same cuts; MergeSegments removes those duplicates.
+    TargetBoxesOverlap = (Abs(a.LeftX - b.LeftX) > tolerance Or Abs(a.RightX - b.RightX) > tolerance Or _
+                          Abs(a.BottomY - b.BottomY) > tolerance Or Abs(a.TopY - b.TopY) > tolerance)
+End Function
+
+Private Function CutlineTargetKey(ByRef targets() As TargetBounds, ByVal count As Long) As String
+    Dim ids() As CutSegment, parts() As String, i As Long
+
+    ReDim ids(1 To count)
+    ReDim parts(0 To count)
+    parts(0) = "v1"
+    For i = 1 To count
+        ids(i).Axis = targets(i).ShapeId
+    Next i
+    SortSegments ids, 1, count, True
+    For i = 1 To count
+        parts(i) = CStr(CLng(ids(i).Axis))
+    Next i
+    CutlineTargetKey = Join(parts, ":")
+End Function
+
+Private Function HasReusableCutline(ByVal page As Page, ByVal targetKey As String, _
+                                     ByRef horizontal() As CutSegment, ByVal horizontalCount As Long, _
+                                     ByRef vertical() As CutSegment, ByVal verticalCount As Long, _
+                                     ByVal firstSegment As Long, ByVal outputCount As Long, _
+                                     ByVal outlineWidth As Double, ByVal tolerance As Double) As Boolean
+    Dim group As Shape
+
+    For Each group In page.Shapes
+        If AutoCutlineGroupRole(group) = CUTLINE_GROUP_ROLE Then
+            If CutlineGroupMatches(group, horizontal, horizontalCount, vertical, verticalCount, _
+                                   firstSegment, outputCount, outlineWidth, tolerance) Then
+                If HasReusableCutline Then
+                    Err.Raise vbObjectError + 5614, , "Halaman ini sudah memiliki lebih dari satu group Cutline yang sama."
+                End If
+                HasReusableCutline = True
+            ElseIf group.Properties.Exists(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX) Then
+                If CStr(group.Properties.Item(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX)) = targetKey Then
+                    Err.Raise vbObjectError + 5615, , _
+                              "Target ini sudah memiliki Cutline yang berbeda. Pindahkan group lama ke halaman lain atau hapus sebelum Process ulang."
+                End If
+            End If
+        End If
+    Next group
+End Function
+
+Private Function CutlineGroupMatches(ByVal group As Shape, ByRef horizontal() As CutSegment, _
+                                     ByVal horizontalCount As Long, ByRef vertical() As CutSegment, _
+                                     ByVal verticalCount As Long, ByVal firstSegment As Long, _
+                                     ByVal outputCount As Long, ByVal outlineWidth As Double, _
+                                     ByVal tolerance As Double) As Boolean
+    Dim index As Long, i As Long
+
+    If group.Shapes.Count <> outputCount Then Exit Function
+    index = outputCount   ' The cutting order starts at the back of the group.
+    For i = firstSegment To horizontalCount
+        With horizontal(i)
+            If Not CutlineMatches(group.Shapes(index), .StartAt, -.Axis, .EndAt, -.Axis, outlineWidth, tolerance) Then Exit Function
+        End With
+        index = index - 1
+    Next i
+    For i = firstSegment To verticalCount
+        With vertical(i)
+            If Not CutlineMatches(group.Shapes(index), .Axis, -.StartAt, .Axis, -.EndAt, outlineWidth, tolerance) Then Exit Function
+        End With
+        index = index - 1
+    Next i
+    CutlineGroupMatches = True
+End Function
+
+Private Function CutlineMatches(ByVal line As Shape, ByVal startX As Double, ByVal startY As Double, _
+                                ByVal endX As Double, ByVal endY As Double, _
+                                ByVal outlineWidth As Double, ByVal tolerance As Double) As Boolean
+    Dim pathCurve As Curve, path As SubPath, ink As Color, arrow As ArrowHead
+    Dim x As Double, y As Double
+
+    If line.Type <> cdrCurveShape Then Exit Function
+    Set pathCurve = line.DisplayCurve
+    If pathCurve.SubPaths.Count <> 1 Then Exit Function
+    Set path = pathCurve.SubPaths(1)
+    If path.Closed Or path.Segments.Count <> 1 Then Exit Function
+    If path.Segments(1).Type <> cdrLineSegment Then Exit Function
+    path.StartNode.GetPosition x, y
+    If Abs(x - startX) > tolerance Or Abs(y - startY) > tolerance Then Exit Function
+    path.EndNode.GetPosition x, y
+    If Abs(x - endX) > tolerance Or Abs(y - endY) > tolerance Then Exit Function
+
+    If line.Fill.Type <> cdrNoFill Then Exit Function
+    With line.Outline
+        If .Type <> cdrOutline Then Exit Function
+        If Abs(.Width - outlineWidth) > tolerance Or .LineCaps <> cdrOutlineButtLineCaps Then Exit Function
+        If .Style.DashCount <> 0 Then Exit Function
+        Set arrow = .StartArrow
+        If Not arrow Is Nothing Then
+            If arrow.Index <> 0 Then Exit Function
+        End If
+        Set arrow = .EndArrow
+        If Not arrow Is Nothing Then
+            If arrow.Index <> 0 Then Exit Function
+        End If
+        Set ink = .Color
+    End With
+    If ink.Type <> cdrColorCMYK Then Exit Function
+    CutlineMatches = (ink.CMYKCyan = 0 And ink.CMYKMagenta = 100 And ink.CMYKYellow = 100 And ink.CMYKBlack = 0)
+End Function
+
 Private Function ContiguousTargetLayer(ByVal targets As ShapeRange) As Layer
     Dim sourceLayer As Layer, memberLayer As Layer, member As Shape
     Dim firstZ As Long, lastZ As Long, z As Long
@@ -201,6 +337,7 @@ Private Function ContiguousTargetLayer(ByVal targets As ShapeRange) As Layer
     firstZ = sourceLayer.Shapes.Count
     For Each member In targets
         If member.Locked Or Not member.ParentGroup Is Nothing Then Exit Function
+        If AutoCutlineGroupRole(member) = TARGET_GROUP_ROLE Then Exit Function
         Set memberLayer = member.Layer
         If memberLayer.Index <> sourceLayer.Index Or memberLayer.Page.Index <> sourceLayer.Page.Index Then Exit Function
         z = member.ZOrder
@@ -367,6 +504,10 @@ Private Sub OrderHiDieSweep(ByRef segments() As CutSegment, ByVal count As Long,
         End If
     Next axisIndex
 
+    If written <> count Then
+        Err.Raise vbObjectError + 5610, , _
+                  "Rencana HiDie tidak lengkap. Hanya " & written & " dari " & count & " segmen yang masuk urutan potong."
+    End If
     For i = 1 To count
         segments(i) = ordered(i)
     Next i
@@ -530,26 +671,37 @@ Private Sub OrderHiDieAxis(ByRef segments() As CutSegment, ByVal first As Long, 
                 before = attachments(i).AtEnd
                 after = attachments(i).AtStart
             End If
-            If before <> 0 Then AppendHiDiePath ordered, written, segments(before), forward, cutLength
-            AppendHiDiePath ordered, written, segments(i), forward, cutLength
-            If after <> 0 Then AppendHiDiePath ordered, written, segments(after), forward, cutLength
+            If before <> 0 Then AppendHiDiePath segments, attachments, before, forward, ordered, written, cutLength
+            AppendHiDiePath segments, attachments, i, forward, ordered, written, cutLength
+            If after <> 0 Then AppendHiDiePath segments, attachments, after, forward, ordered, written, cutLength
             If i <> toIndex Then
                 gapIndex = i
                 If Not forward Then gapIndex = i - 1
                 bridge = attachments(gapIndex).GapPath
-                If bridge <> 0 Then AppendHiDiePath ordered, written, segments(bridge), forward, cutLength
+                If bridge <> 0 Then AppendHiDiePath segments, attachments, bridge, forward, ordered, written, cutLength
             End If
         Next i
         If cutLength > halfSpan + tolerance Then forward = Not forward
     Loop
 End Sub
 
-Private Sub AppendHiDiePath(ByRef ordered() As CutSegment, ByRef written As Long, ByRef segment As CutSegment, _
-                            ByVal forward As Boolean, ByRef cutLength As Double)
+Private Sub AppendHiDiePath(ByRef segments() As CutSegment, ByRef attachments() As HiDieAttachment, _
+                            ByVal pathIndex As Long, ByVal forward As Boolean, _
+                            ByRef ordered() As CutSegment, ByRef written As Long, ByRef cutLength As Double)
+    If pathIndex < 1 Or pathIndex > UBound(attachments) Then
+        Err.Raise vbObjectError + 5611, , "Rencana HiDie mengacu ke segmen yang tidak tersedia."
+    End If
+    If attachments(pathIndex).WasEmitted Then
+        Err.Raise vbObjectError + 5612, , "Rencana HiDie memasukkan segmen yang sama lebih dari sekali."
+    End If
+
+    attachments(pathIndex).WasEmitted = True
     written = written + 1
-    ordered(written) = segment
+    ordered(written) = segments(pathIndex)
     If Not forward Then ReversePathDirection ordered(written)
-    cutLength = cutLength + (segment.EndAt - segment.StartAt)
+    With segments(pathIndex)
+        cutLength = cutLength + (.EndAt - .StartAt)
+    End With
 End Sub
 
 Private Sub ReverseVerticalPaths(ByRef segments() As CutSegment, ByVal count As Long)
@@ -631,31 +783,35 @@ Private Sub CollectTargetBounds(ByVal sourceShape As Shape, ByRef targets() As T
     Dim member As Shape
     Dim x As Double, y As Double, width As Double, height As Double
 
-    If sourceShape.Type = cdrGroupShape Then
-        If sourceShape.Properties.Exists(GROUP_PROPERTY, GROUP_ROLE_INDEX) Then
-            Select Case CStr(sourceShape.Properties.Item(GROUP_PROPERTY, GROUP_ROLE_INDEX))
-                Case CUTLINE_GROUP_ROLE
-                    Exit Sub
-                Case TARGET_GROUP_ROLE
-                    For Each member In sourceShape.Shapes
-                        CollectTargetBounds member, targets, targetCount
-                    Next member
-                    Exit Sub
-            End Select
-        End If
-    End If
+    Select Case AutoCutlineGroupRole(sourceShape)
+        Case CUTLINE_GROUP_ROLE
+            Exit Sub
+        Case TARGET_GROUP_ROLE
+            For Each member In sourceShape.Shapes
+                CollectTargetBounds member, targets, targetCount
+            Next member
+            Exit Sub
+    End Select
 
     sourceShape.GetBoundingBox x, y, width, height, False
     If width <= 0# Or height <= 0# Then Exit Sub
     If targetCount = UBound(targets) Then ReDim Preserve targets(1 To targetCount * 2)
     targetCount = targetCount + 1
     With targets(targetCount)
+        .ShapeId = sourceShape.StaticID
         .LeftX = x
         .RightX = x + width
         .TopY = y + height
         .BottomY = y
     End With
 End Sub
+
+Private Function AutoCutlineGroupRole(ByVal sourceShape As Shape) As String
+    If sourceShape.Type <> cdrGroupShape Then Exit Function
+    If sourceShape.Properties.Exists(GROUP_PROPERTY, GROUP_ROLE_INDEX) Then
+        AutoCutlineGroupRole = CStr(sourceShape.Properties.Item(GROUP_PROPERTY, GROUP_ROLE_INDEX))
+    End If
+End Function
 
 Private Function PlanCutSegments(ByRef segments() As CutSegment, ByRef targets() As TargetBounds, _
                                  ByVal targetCount As Long, ByVal offset As Double, _

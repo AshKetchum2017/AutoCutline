@@ -44,12 +44,15 @@ HiDie memakai geometri garis potong yang sama dengan HiKiss. Bedanya ada pada ar
 
 Macro menata arah curve dan Z-order di CorelDRAW. Urutan yang dipakai mesin atau software cutting perlu diperiksa pada alur ekspor dan produksi yang digunakan.
 
+Sebelum membuat kurva, HiDie memeriksa bahwa setiap segmen yang direncanakan masuk ke urutan potong tepat satu kali. Jika urutan tidak lengkap atau tidak valid, Process berhenti sebelum membuat hasil.
+
 ## Aturan Garis dan Offset
 
 - **Acuan petak:** bbox sejajar sumbu halaman, tanpa ketebalan outline objek sumber. Macro tidak mengikuti kontur asli atau sudut objek yang diputar. Objek dengan bbox tanpa luas dilewati.
 - **Penggabungan:** tepi yang segaris dan bersentuhan atau bertumpuk digabung dengan toleransi **0,001 mm**. Setelah offset diterapkan, segmen segaris yang ujungnya benar-benar bertemu atau bertumpuk dapat bergabung lagi.
 - **Perpanjangan:** Offset menambah panjang di kedua ujung sepanjang arah garis. Garis tetap berada pada sumbu tepi bbox; Offset tidak menggeser garis menjauhi petak.
 - **Sambungan T:** jika perpanjangan akan masuk ke bagian dalam bbox petak terpilih, ujungnya berhenti di batas terdekat. Pemeriksaan ini hanya membatasi perpanjangan, tidak memperbaiki tumpang tindih pada petak sumber atau menghindari objek yang tidak dipilih.
+- **Overlap sumber:** bbox yang berbagi tepi atau berimpit dalam toleransi **0,001 mm** boleh diproses. Tumpang tindih lainnya yang melebihi toleransi pada kedua sumbu menghentikan Process sebelum garis dibuat.
 
 Sebagai contoh, grid rapat **6 kolom × 9 baris** dengan setiap petak dipilih terpisah menghasilkan **17 garis potong**: 10 horizontal dan 7 vertikal. Die A menambahkan dua garis bantu.
 
@@ -57,9 +60,11 @@ Sebagai contoh, grid rapat **6 kolom × 9 baris** dengan setiap petak dipilih te
 
 Garis potong dan garis bantu Die A dibuat sebagai **curve terbuka** pada layer halaman aktif. Semuanya memakai outline **CMYK `0, 100, 100, 0`**, solid **0,0762 mm**, ujung datar, tanpa fill dan tanpa arrowhead. Master layer, layer khusus, dan layer yang tersembunyi atau tidak dapat diedit tidak dipakai sebagai tujuan.
 
-Process membuat group **AutoCutline - Cutline** dengan urutan curve sesuai Z-order potong. Bila target merupakan satu blok objek tingkat atas yang berurutan pada layer yang sama, Process juga membuat group **AutoCutline - Target** di posisi tumpukan yang sama dan memilih group tersebut. Target yang diselingi objek lain, tersebar di beberapa layer, atau berada di dalam group mempertahankan struktur awal. Group Target buatan macro dapat dipilih kembali untuk membaca petak di dalamnya.
+Process membuat group **AutoCutline - Cutline** dengan urutan curve sesuai Z-order potong. Bila target merupakan satu blok objek tingkat atas yang berurutan pada layer yang sama, Process juga membuat group **AutoCutline - Target** di posisi tumpukan yang sama dan memilih group tersebut. Target yang diselingi objek lain, tersebar di beberapa layer, atau berada di dalam group mempertahankan struktur awal. Group Target buatan macro dapat dipilih kembali untuk membaca petak di dalamnya. Jika dipilih bersama petak baru, keduanya diproses tanpa dibungkus lagi dalam group Target baru.
 
-Hasil dan pengelompokan satu Process berada dalam **satu langkah Undo**. Menjalankan Process lagi membuat set garis tambahan. Jika penulisan gagal, macro mencoba membatalkan perubahan proses tersebut. Periksa dokumen jika macro melaporkan pembersihan yang belum lengkap.
+Hasil dan pengelompokan satu Process berada dalam **satu langkah Undo**. Seleksi dikosongkan setelah Process berhasil. Jika halaman sudah memiliki satu group Cutline AutoCutline dengan bentuk, urutan, arah, dan outline yang sesuai, Process memakai hasil itu dan mengosongkan seleksi. Jika hasil yang terkait dengan himpunan target yang sama berbeda, Process berhenti agar hasil lama bisa diperiksa.
+
+Jika penulisan gagal, macro mencoba membatalkan perubahan proses tersebut. Periksa dokumen jika macro melaporkan pembersihan yang belum lengkap. Alasan desain dan batas tiap pemeriksaan dijelaskan di [Preferensi dan Metode](docs/preferensi-dan-metode.md).
 
 ## Pemasangan dari Source
 

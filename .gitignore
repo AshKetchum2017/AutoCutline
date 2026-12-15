@@ -8,6 +8,7 @@
 # Include Changelog to be tracked by git
 !Changelog.log
 !README.md
+!/docs/preferensi-dan-metode.md
 
 # Ignore specific files in the project directory
 AutoCutlineWizard.bas

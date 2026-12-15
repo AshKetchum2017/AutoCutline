@@ -32,3 +32,12 @@
 
 [Group hasil dan target]
 + Membuat group Cutline terpisah dengan urutan potong yang sama. Target yang berurutan pada satu layer digrup di posisi tumpukan semula. Group Target buatan macro dapat dipilih kembali untuk membaca petaknya.
+
+[Validasi produksi]
+~ Menghentikan HiDie sebelum membuat hasil jika satu segmen hilang, terduplikasi, atau mengacu ke indeks yang tidak valid.
+~ Mempertahankan group Target yang sudah ada ketika diproses bersama petak baru agar group tidak bertambah tingkat.
+
+[Preflight produksi dan seleksi]
++ Memakai kembali satu group Cutline yang identik dan menghentikan Process bila hasil terhubung sudah berbeda atau ada beberapa group identik.
++ Menghentikan Process untuk overlap bbox sumber di luar toleransi, dengan tepi bersama dan bbox berimpit tetap bisa diproses.
+~ Mengosongkan seleksi setelah Process sukses, termasuk saat hasil lama dipakai.

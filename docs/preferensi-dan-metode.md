@@ -1,0 +1,40 @@
+# Preferensi dan Metode AutoCutline
+
+Dokumen ini menjelaskan kontrak produksi, alasan pemilihan metode, dan bagian yang perlu dijaga saat AutoCutline dikembangkan. [Panduan penggunaan](../README.md).
+
+## Seleksi dan target
+
+- Satu objek atau group artwork biasa mewakili satu petak. Bbox dibaca sejajar sumbu halaman, tanpa ketebalan outline. Cara ini memungkinkan artwork dalam satu petak diawali dari satu group, tetapi cocok hanya jika batas potong yang dimaksud memang persegi panjang bbox.
+- Group `Target` buatan macro dikenali melalui `Shape.Properties`. Macro membaca isinya dan mempertahankan group artwork sebagai satu petak. Group `Cutline` dilewati saat membaca seleksi. Peran tersimpan terpisah dari nama group sehingga pengguna bebas mengganti nama yang terlihat di Objects docker.
+- Group target dibuat jika semua root target berada pada satu layer dan berurutan di tumpukan. Pilihan campuran antara group Target lama dan petak baru diproses dengan struktur asal agar group tidak bertambah tingkat. Anggota Cutline tetap berupa curve individual dengan urutan yang diperiksa setelah grouping.
+
+## Pemeriksaan sebelum pembuatan garis
+
+`ValidateTargetOverlap` membandingkan bbox sumber. Tepi yang bersentuhan boleh berbagi satu garis. Bbox berimpit dalam toleransi 0,001 mm boleh memakai tepi yang sama, dan `MergeSegments` menggabungkan hasilnya. Jika lebar dan tinggi irisan melebihi toleransi pada bbox yang berbeda, Process berhenti. Pemeriksaan memakai bbox, jadi artwork yang kontur aslinya terpisah masih bisa ditolak bila bbox saling menutupi.
+
+`HasReusableCutline` membaca group Cutline AutoCutline pada halaman aktif. Pencocokan memakai ukuran daftar curve, urutan belakang ke depan, titik awal dan akhir, bentuk garis lurus terbuka, serta atribut outline dan fill yang dipakai macro. Membaca curve aktual menjaga hasil edit pengguna agar tidak dianggap sama berdasarkan metadata saja. Jika satu group cocok, Process memakai hasil tersebut. Jika lebih dari satu group cocok, Process meminta pengguna memeriksa duplikasi lama.
+
+Group hasil baru menyimpan kunci dari `StaticID` petak sumber yang diurutkan. Kunci ini menyamakan seleksi ulang yang urutannya berbeda, termasuk setelah target dibungkus group AutoCutline. Jika group dengan kunci yang sama memiliki hasil berbeda, Process berhenti dan memberi pengguna kendali atas hasil lama. Group lama yang hanya memiliki penanda peran tetap bisa dipakai ulang jika cocok. Kunci ini berlaku untuk himpunan target yang sama pada halaman aktif. Group lama tanpa kunci, garis lepas tanpa penanda, dan himpunan target yang sebagian beririsan belum bisa dikaitkan lewat kunci ini.
+
+## Perencanaan geometri dan lintasan
+
+- `MergeSegments` mengelompokkan sumbu dengan toleransi 0,001 mm dan menyatukan interval yang bertemu. Tepi petak yang berdampingan cukup dipotong sekali.
+- `PlanCutSegments` menggabungkan tepi dasar sebelum menghitung perpanjangan offset. `ExtendCutSegment` memotong offset saat garis akan memasuki interior bbox petak terpilih, sehingga sambungan T berhenti di batas petak dan perpanjangan di perimeter tetap tersedia. Perhitungan ini memakai bbox terpilih saja. Pemeriksaan collision saat ini membandingkan segmen dengan seluruh bbox sumber.
+- HiKiss memakai urutan dasar. Die A dapat membalik path vertikal beserta urutan segmen satu kolom, dan menambahkan dua garis bantu. Semua garis memakai outline CMYK `0,100,100,0`.
+- HiDie menata ulang curve yang sudah direncanakan. Segmen segaris yang berdekatan dan sisipan yang memenuhi syarat dipotong searah. Arah berikutnya berubah setelah panjang potong searah melampaui 50% lebar atau tinggi bbox gabungan. Jarak melintasi celah tidak dihitung. Sisi awal sweep vertikal mengikuti arah ujung horizontal terakhir. Validasi memastikan setiap segmen masuk tepat satu kali sebelum dokumen berubah.
+
+## Alur kode dan verifikasi
+
+| File | Tanggung jawab |
+| --- | --- |
+| [AutoCutlineMenu.vba](../src/forms/AutoCutlineMenu.vba) | Membaca mode, Reverse, dan Offset, lalu memanggil `ACLCreateBoundingBoxLines`. |
+| [ACLCutlines.bas](../src/modules/ACLCutlines.bas) | Membaca target, memeriksa overlap, merencanakan curve, memeriksa hasil lama, lalu menulis dan mengelompokkan hasil. |
+
+Perencanaan dan pemeriksaan hasil lama selesai sebelum `BeginCommandGroup`. Penulisan hasil dan grouping berada dalam satu langkah Undo. Jalur sukses mengosongkan seleksi, termasuk saat hasil lama dipakai. Jalur penolakan sebelum penulisan mempertahankan seleksi agar target mudah diperiksa. Saat penulisan gagal, handler mencoba membatalkan perubahan dan memulihkan seleksi.
+
+Pisahkan hasil simulasi dari compile VBE dan uji CorelDRAW. Untuk perubahan produksi, periksa juga Z-order dan arah node pada group hasil, perilaku Process ulang setelah edit, seleksi akhir, serta satu langkah Undo. Riwayat bukti dicatat pada bagian AutoCutline di `Development.log` workspace.
+
+## Evaluasi berikutnya
+
+- Bandingkan attachment dan sisi awal sweep vertikal dengan total jarak perpindahan, sambil menjaga arah dan urutan yang telah diterima pada fixture lama.
+- Ukur waktu collision pada susunan rapat dan tidak teratur sebelum mengubah pencarian kandidat bbox. Periksa hasil dengan fixture sambungan T, celah, serta perimeter.
