@@ -563,15 +563,22 @@ Private Sub ArrangeHiDiePaths(ByRef horizontal() As CutSegment, ByVal horizontal
     Dim preferredRight As Boolean, fromRight As Boolean
     Dim horizontalTravel As Double, entryTravel As Double, preferredEntryTravel As Double
     Dim candidateTravel As Double, bestTravel As Double
+    Dim endAllowance As Double, horizontalAllowance As Double, linkHorizontalEnds As Boolean
 
     bounds = CombinedTargetBounds(targets, targetCount)
     halfWidth = (bounds.RightX - bounds.LeftX) * HI_DIE_PATH_FRACTION
     halfHeight = (bounds.TopY - bounds.BottomY) * HI_DIE_PATH_FRACTION
+    endAllowance = 2# * offset + tolerance
     bestTravel = -1#
-    For horizontalChoice = 0 To 1
+    For horizontalChoice = 0 To 3
+        linkHorizontalEnds = (horizontalChoice >= 2)
+        horizontalAllowance = -1#
+        If linkHorizontalEnds Then horizontalAllowance = endAllowance
         CopyHiDiePaths horizontal, horizontalCount, candidateH
         OrderHiDieSweep candidateH, horizontalCount, halfWidth, halfHeight, tolerance, False, True, _
-                        otherAttachment:=(horizontalChoice = 1)
+                        endAllowance:=horizontalAllowance, otherAttachment:=(horizontalChoice Mod 2 = 1), _
+                        linkPerimeterGap:=linkHorizontalEnds, includeInsetEnds:=linkHorizontalEnds
+        If linkHorizontalEnds Then MoveHiDieShortPaths candidateH, horizontalCount, halfWidth, halfHeight, tolerance
         horizontalTravel = HiDieSweepTravel(candidateH, horizontalCount)
         With candidateH(horizontalCount)
             preferredRight = (.EndAt > .StartAt)
@@ -582,7 +589,7 @@ Private Sub ArrangeHiDiePaths(ByRef horizontal() As CutSegment, ByVal horizontal
             For verticalChoice = 0 To 3
                 CopyHiDiePaths vertical, verticalCount, candidateV
                 OrderHiDieSweep candidateV, verticalCount, halfHeight, halfWidth, tolerance, fromRight, False, _
-                                endAllowance:=2# * offset + tolerance, otherAttachment:=(verticalChoice Mod 2 = 1), _
+                                endAllowance:=endAllowance, otherAttachment:=(verticalChoice Mod 2 = 1), _
                                 linkPerimeterGap:=(verticalChoice >= 2)
                 MoveHiDieShortPaths candidateV, verticalCount, halfHeight, halfWidth, tolerance
                 With candidateH(horizontalCount)
@@ -644,7 +651,7 @@ Private Sub MoveHiDieShortPaths(ByRef ordered() As CutSegment, ByVal count As Lo
     Dim pathLength As Double, firstLength As Double, secondLength As Double
     Dim beforeTravel As Double, afterTravel As Double
 
-    ' Try the short path after the two same-direction parts of the next column.
+    ' Try the short path after the two same-direction parts of the next axis.
     ' Include both boundary jumps so a shorter entry cannot hide a longer exit.
     i = 2
     Do While i <= count - 3
@@ -682,7 +689,8 @@ Private Sub OrderHiDieSweep(ByRef segments() As CutSegment, ByVal count As Long,
                             ByVal fromLastAxis As Boolean, ByVal forward As Boolean, _
                             Optional ByVal endAllowance As Double = -1#, _
                             Optional ByVal otherAttachment As Boolean = False, _
-                            Optional ByVal linkPerimeterGap As Boolean = False)
+                            Optional ByVal linkPerimeterGap As Boolean = False, _
+                            Optional ByVal includeInsetEnds As Boolean = False)
     Dim axes() As CutAxis, axisCount As Long, axisIndex As Long
     Dim first As Long, last As Long, firstAxis As Long, lastAxis As Long, axisStep As Long
     Dim attachments() As HiDieAttachment
@@ -727,6 +735,11 @@ Private Sub OrderHiDieSweep(ByRef segments() As CutSegment, ByVal count As Long,
     If endAllowance >= 0# Then
         AttachHiDieEnds segments, axes, firstAxis, lastAxis, axisStep, _
                          halfSpan, halfAcross, tolerance, endAllowance, forward, otherAttachment, attachments
+        If includeInsetEnds Then
+            AttachHiDieEnds segments, axes, firstAxis, lastAxis, axisStep, _
+                             halfSpan, halfAcross, tolerance, endAllowance, forward, otherAttachment, attachments, _
+                             insetEnds:=True
+        End If
     End If
 
     For axisIndex = firstAxis To lastAxis Step axisStep
@@ -818,7 +831,7 @@ Private Sub AttachHiDieEnds(ByRef segments() As CutSegment, ByRef axes() As CutA
                             ByVal firstAxis As Long, ByVal lastAxis As Long, ByVal axisStep As Long, _
                             ByVal halfSpan As Double, ByVal halfAcross As Double, ByVal tolerance As Double, _
                             ByVal endAllowance As Double, ByVal forward As Boolean, ByVal otherAttachment As Boolean, _
-                            ByRef attachments() As HiDieAttachment)
+                            ByRef attachments() As HiDieAttachment, Optional ByVal insetEnds As Boolean = False)
     Dim nextLongAxis() As Long, longAxis As Long, axisIndex As Long, candidate As Long
     Dim side As Long, hostAxis As Long, host As Long, bestHost As Long
     Dim distance As Double, bestDistance As Double
@@ -838,17 +851,17 @@ Private Sub AttachHiDieEnds(ByRef segments() As CutSegment, ByRef axes() As CutA
         ElseIf axisIndex <> firstAxis And axisIndex <> lastAxis And _
                candidate = axes(axisIndex).LastPath And Not attachments(candidate).IsAttached Then
             bestHost = 0
-            ' Skip other short axes. On a tie, use the long axis ahead in the sweep.
+            ' Try both sides on a tie when scoring paths with aligned inset ends.
             For side = 1 To 2
                 hostAxis = nextLongAxis(axisIndex)
-                If side = 2 Then hostAxis = longAxis
+                If (side = 2) Xor (insetEnds And otherAttachment) Then hostAxis = longAxis
                 If hostAxis <> 0 Then
                     host = axes(hostAxis).FirstPath
                     distance = Abs(segments(candidate).Axis - segments(host).Axis)
                     If distance < halfAcross - tolerance And _
                        PreferHiDieHost(bestHost <> 0, distance, bestDistance, tolerance, otherAttachment) Then
                         matched = MatchHiDieEnd(segments(candidate), segments(host), attachments(host), _
-                                                hostAxis = firstAxis, forward, endAllowance, tolerance, atStart)
+                                                hostAxis = firstAxis, forward, endAllowance, tolerance, insetEnds, atStart)
                         If matched Then
                             bestHost = host
                             bestDistance = distance
@@ -891,20 +904,25 @@ End Function
 Private Function MatchHiDieEnd(ByRef candidate As CutSegment, ByRef host As CutSegment, _
                                ByRef attachment As HiDieAttachment, ByVal firstAxis As Boolean, _
                                ByVal forward As Boolean, ByVal endAllowance As Double, _
-                               ByVal tolerance As Double, ByRef atStart As Boolean) As Boolean
-    ' The first vertical cut still starts on the perimeter selected by the last horizontal.
-    If attachment.AtStart = 0 And (Not firstAxis Or Not forward) Then
-        If candidate.StartAt < host.StartAt - tolerance And Abs(candidate.EndAt - host.StartAt) <= endAllowance Then
-            atStart = True
-            MatchHiDieEnd = True
-            Exit Function
-        End If
+                               ByVal tolerance As Double, ByVal insetEnds As Boolean, ByRef atStart As Boolean) As Boolean
+    Dim matchesStart As Boolean, matchesEnd As Boolean
+
+    If insetEnds Then
+        If candidate.StartAt < host.StartAt - endAllowance Or candidate.EndAt > host.EndAt + endAllowance Then Exit Function
+        matchesStart = (Abs(candidate.StartAt - host.StartAt) <= endAllowance)
+        matchesEnd = (Abs(candidate.EndAt - host.EndAt) <= endAllowance)
+    Else
+        matchesStart = (candidate.StartAt < host.StartAt - tolerance And Abs(candidate.EndAt - host.StartAt) <= endAllowance)
+        matchesEnd = (candidate.EndAt > host.EndAt + tolerance And Abs(candidate.StartAt - host.EndAt) <= endAllowance)
     End If
-    If attachment.AtEnd = 0 And (Not firstAxis Or forward) Then
-        If candidate.EndAt > host.EndAt + tolerance And Abs(candidate.StartAt - host.EndAt) <= endAllowance Then
-            atStart = False
-            MatchHiDieEnd = True
-        End If
+
+    ' Keep the first cut at its original start point.
+    If matchesStart And attachment.AtStart = 0 And (Not firstAxis Or Not forward) Then
+        atStart = True
+        MatchHiDieEnd = True
+    ElseIf matchesEnd And attachment.AtEnd = 0 And (Not firstAxis Or forward) Then
+        atStart = False
+        MatchHiDieEnd = True
     End If
 End Function
 
