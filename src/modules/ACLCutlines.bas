@@ -59,7 +59,7 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     Dim created() As Shape, lineShape As Shape
     Dim i As Long, createdCount As Long
     Dim operation As String, errorNumber As Long, errorDescription As String
-    Dim cleanupFailed As Boolean, sourceGroupingStarted As Boolean
+    Dim cleanupFailed As Boolean, sourceGroupingStarted As Boolean, restoreActiveLayer As Boolean
     Dim targetKey As String
 
     If offsetMm < 0# Then
@@ -153,13 +153,21 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     cutlineGroup.Properties.Item(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX) = targetKey
 
     operation = "Memeriksa posisi target"
-    Set sourceLayer = ContiguousTargetLayer(targetRoots)
+    Set sourceLayer = ContiguousTargetLayer(targetRoots, targetLayer.Page)
     If Not sourceLayer Is Nothing Then
         operation = "Membuat group Target"
         sourceGroupingStarted = True
+        If sourceLayer.Index <> targetLayer.Index Then
+            restoreActiveLayer = True
+            sourceLayer.Activate
+        End If
         GroupInStackOrder targetRoots, sourceLayer, sourceGroup
         sourceGroup.Name = "AutoCutline - Target"
         sourceGroup.Properties.Item(GROUP_PROPERTY, GROUP_ROLE_INDEX) = TARGET_GROUP_ROLE
+        If restoreActiveLayer Then
+            targetLayer.Activate
+            restoreActiveLayer = False
+        End If
     End If
 
     operation = "Mengosongkan seleksi"
@@ -177,6 +185,11 @@ WriteFailed:
         doc.EndCommandGroup
         If Err.Number = 0 Then doc.Undo 1
         If Err.Number <> 0 Then cleanupFailed = True
+        If restoreActiveLayer Then
+            Err.Clear
+            targetLayer.Activate
+            If Err.Number <> 0 Then cleanupFailed = True
+        End If
         selectedShapes.CreateSelection
     Else
         Err.Clear
@@ -253,6 +266,14 @@ Private Function HasReusableCutline(ByVal page As Page, ByVal targetKey As Strin
         If AutoCutlineGroupRole(group) = CUTLINE_GROUP_ROLE Then
             If CutlineGroupMatches(group, horizontal, horizontalCount, vertical, verticalCount, _
                                    firstSegment, outputCount, outlineWidth, tolerance) Then
+                If Not group.Layer.Visible Or Not group.Visible Then
+                    Err.Raise vbObjectError + 5616, , _
+                              "Cutline yang sesuai tersembunyi. Tampilkan group dan layer-nya sebelum Process ulang."
+                End If
+                If Not group.Layer.Printable Then
+                    Err.Raise vbObjectError + 5617, , _
+                              "Cutline yang sesuai berada pada layer yang tidak dapat dicetak. Aktifkan cetak pada layer sebelum Process ulang."
+                End If
                 If HasReusableCutline Then
                     Err.Raise vbObjectError + 5614, , "Halaman ini sudah memiliki lebih dari satu group Cutline yang sama."
                 End If
@@ -327,13 +348,14 @@ Private Function CutlineMatches(ByVal line As Shape, ByVal startX As Double, ByV
     CutlineMatches = (ink.CMYKCyan = 0 And ink.CMYKMagenta = 100 And ink.CMYKYellow = 100 And ink.CMYKBlack = 0)
 End Function
 
-Private Function ContiguousTargetLayer(ByVal targets As ShapeRange) As Layer
+Private Function ContiguousTargetLayer(ByVal targets As ShapeRange, ByVal targetPage As Page) As Layer
     Dim sourceLayer As Layer, memberLayer As Layer, member As Shape
     Dim firstZ As Long, lastZ As Long, z As Long
 
     If targets.Count < 2 Then Exit Function
     Set sourceLayer = targets(1).Layer
-    If sourceLayer.Master Or sourceLayer.IsSpecialLayer Or Not sourceLayer.Editable Then Exit Function
+    If sourceLayer.Master Or sourceLayer.IsSpecialLayer Or Not sourceLayer.Editable Or Not sourceLayer.Visible Then Exit Function
+    If sourceLayer.Page.Index <> targetPage.Index Then Exit Function
     firstZ = sourceLayer.Shapes.Count
     For Each member In targets
         If member.Locked Or Not member.ParentGroup Is Nothing Then Exit Function
