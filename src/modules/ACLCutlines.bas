@@ -2,6 +2,12 @@ Option Explicit
 
 Private Const JOIN_TOLERANCE_MM As Double = 0.001
 Private Const OUTLINE_WIDTH_MM As Double = 0.0762
+Private Const DIE_A_MARK_LENGTH_MM As Double = 5#
+Private Const DIE_A_MARK_GAP_MM As Double = 5#
+Private Const DIE_A_MARK_CLEARANCE_MM As Double = 3#
+Private Const DIE_A_HORIZONTAL_INSET_MM As Double = 20#
+Private Const DIE_A_VERTICAL_INSET_MM As Double = 10#
+Private Const MARK_INDEX As Long = 0
 
 Private Type CutSegment
     Axis As Double
@@ -16,15 +22,17 @@ Private Type TargetBounds
     BottomY As Double
 End Type
 
-Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, Optional ByVal reverseVertical As Boolean = False)
+Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
+                                     Optional ByVal reverseVertical As Boolean = False, _
+                                     Optional ByVal includeDieAMarks As Boolean = False)
     Dim doc As Document
     Dim selectedShapes As ShapeRange
     Dim targetLayer As Layer
     Dim horizontal() As CutSegment, vertical() As CutSegment
     Dim targets() As TargetBounds, targetCount As Long
-    Dim horizontalCount As Long, verticalCount As Long
+    Dim horizontalCount As Long, verticalCount As Long, outputCount As Long, firstSegment As Long
     Dim unitPerMm As Double, offset As Double, tolerance As Double, outlineWidth As Double
-    Dim lineColor As Color, solidStyle As OutlineStyle
+    Dim lineColor As Color, markColor As Color, segmentColor As Color, solidStyle As OutlineStyle
     Dim noArrow As ArrowHead
     Dim created() As Shape, lineShape As Shape
     Dim i As Long, createdCount As Long
@@ -60,33 +68,52 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, Optional ByVal re
     If reverseVertical Then ReverseVerticalPaths vertical, verticalCount
 
     Set lineColor = Application.CreateRGBColor(255, 0, 0)
+    firstSegment = 1
+    outputCount = horizontalCount + verticalCount
+    If includeDieAMarks Then
+        PlanDieAMarks targets, targetCount, unitPerMm, offset, reverseVertical, _
+                      horizontal(MARK_INDEX), vertical(MARK_INDEX)
+        Set markColor = Application.CreateRGBColor(0, 0, 0)
+        firstSegment = MARK_INDEX
+        outputCount = outputCount + 2
+    End If
     Set solidStyle = Application.OutlineStyles(0)
     ' CorelDRAW 2024 rejects Nothing in the StartArrow and EndArrow setters.
     Set noArrow = Application.ArrowHeads(0)
     outlineWidth = OUTLINE_WIDTH_MM * unitPerMm
-    ReDim created(1 To horizontalCount + verticalCount)
+    ReDim created(1 To outputCount)
 
     doc.BeginCommandGroup "AutoCutline"
     On Error GoTo WriteFailed
 
     ' Push each line to the front in the requested back-to-front order.
-    For i = 1 To horizontalCount
+    For i = firstSegment To horizontalCount
         operation = "Membuat segmen horizontal"
+        If i = MARK_INDEX Then
+            Set segmentColor = markColor
+        Else
+            Set segmentColor = lineColor
+        End If
         With horizontal(i)
             Set lineShape = targetLayer.CreateLineSegment(.StartAt, -.Axis, .EndAt, -.Axis)
         End With
         createdCount = createdCount + 1
         Set created(createdCount) = lineShape
-        FormatCutline lineShape, outlineWidth, lineColor, solidStyle, noArrow, operation
+        FormatCutline lineShape, outlineWidth, segmentColor, solidStyle, noArrow, operation
     Next i
-    For i = 1 To verticalCount
+    For i = firstSegment To verticalCount
         operation = "Membuat segmen vertikal"
+        If i = MARK_INDEX Then
+            Set segmentColor = markColor
+        Else
+            Set segmentColor = lineColor
+        End If
         With vertical(i)
             Set lineShape = targetLayer.CreateLineSegment(.Axis, -.StartAt, .Axis, -.EndAt)
         End With
         createdCount = createdCount + 1
         Set created(createdCount) = lineShape
-        FormatCutline lineShape, outlineWidth, lineColor, solidStyle, noArrow, operation
+        FormatCutline lineShape, outlineWidth, segmentColor, solidStyle, noArrow, operation
     Next i
 
     operation = "Memulihkan seleksi objek sumber"
@@ -112,6 +139,48 @@ WriteFailed:
     End If
     Err.Raise errorNumber, "ACLCutlines", _
               operation & " gagal (0x" & Hex$(errorNumber) & "). " & errorDescription
+End Sub
+
+Private Sub PlanDieAMarks(ByRef targets() As TargetBounds, ByVal count As Long, _
+                          ByVal unitPerMm As Double, ByVal offset As Double, ByVal reverseVertical As Boolean, _
+                          ByRef horizontalMark As CutSegment, ByRef verticalMark As CutSegment)
+    Dim bounds As TargetBounds
+    Dim length As Double, gap As Double, minimumGap As Double
+    Dim horizontalInset As Double, verticalInset As Double
+    Dim width As Double, height As Double, markStart As Double
+    Dim i As Long
+
+    bounds = targets(1)
+    For i = 2 To count
+        With targets(i)
+            If .LeftX < bounds.LeftX Then bounds.LeftX = .LeftX
+            If .RightX > bounds.RightX Then bounds.RightX = .RightX
+            If .TopY > bounds.TopY Then bounds.TopY = .TopY
+            If .BottomY < bounds.BottomY Then bounds.BottomY = .BottomY
+        End With
+    Next i
+
+    length = DIE_A_MARK_LENGTH_MM * unitPerMm
+    gap = DIE_A_MARK_GAP_MM * unitPerMm
+    minimumGap = offset + DIE_A_MARK_CLEARANCE_MM * unitPerMm
+    If gap < minimumGap Then gap = minimumGap
+    horizontalInset = DIE_A_HORIZONTAL_INSET_MM * unitPerMm
+    verticalInset = DIE_A_VERTICAL_INSET_MM * unitPerMm
+    width = bounds.RightX - bounds.LeftX
+    height = bounds.TopY - bounds.BottomY
+    ' Center a mark along its edge if the standard inset does not fit.
+    If width < horizontalInset + length Then horizontalInset = (width - length) / 2#
+    If height < verticalInset + length Then verticalInset = (height - length) / 2#
+
+    markStart = bounds.LeftX + horizontalInset
+    SetSegment horizontalMark, -(bounds.TopY + gap), markStart, markStart + length
+    If reverseVertical Then
+        markStart = -(bounds.BottomY + verticalInset)
+        SetSegment verticalMark, bounds.LeftX - gap, markStart, markStart - length
+    Else
+        markStart = -bounds.TopY + verticalInset
+        SetSegment verticalMark, bounds.LeftX - gap, markStart, markStart + length
+    End If
 End Sub
 
 Private Sub ReverseVerticalPaths(ByRef segments() As CutSegment, ByVal count As Long)
@@ -156,8 +225,9 @@ Private Sub ReadBoundingBoxEdges(ByVal selectedShapes As ShapeRange, _
     Dim edgeIndex As Long
 
     ReDim targets(1 To selectedShapes.Count)
-    ReDim horizontal(1 To selectedShapes.Count * 2)
-    ReDim vertical(1 To selectedShapes.Count * 2)
+    ' Reserve index zero for the optional mark drawn behind each set of cutlines.
+    ReDim horizontal(MARK_INDEX To selectedShapes.Count * 2)
+    ReDim vertical(MARK_INDEX To selectedShapes.Count * 2)
 
     For Each sourceShape In selectedShapes
         sourceShape.GetBoundingBox x, y, width, height, False

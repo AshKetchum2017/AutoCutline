@@ -1,13 +1,13 @@
 Option Explicit
 
 Private Sub chkReverse_Click()
-' Reverse hanya aktif pada mode A3. Jika Reverse diaktifkan, arah path vertikal dibalik dan Z-order segmen dalam kolom yang sama dibalik.
+    ' Reverse hanya aktif pada mode Die A dan membalik arah serta Z-order segmen vertikal per kolom.
 End Sub
 
 Private Sub UserForm_Initialize()
     Me.txbOffset.Value = "2"
     Me.chkReverse.Value = False
-    Me.optA3.Value = True
+    Me.optDieA.Value = True
     UpdateModeControls
 End Sub
 
@@ -17,9 +17,11 @@ End Sub
 
 Private Sub cmdProcess_Click()
     Dim offsetMm As Double
+    Dim isDieA As Boolean, reverseVertical As Boolean
 
-    If Not Me.optA3.Value Then
-        MsgBox "Process saat ini tersedia untuk mode A3.", vbExclamation, "AutoCutline"
+    isDieA = Me.optDieA.Value
+    If Not isDieA And Not Me.optHiKiss.Value Then
+        MsgBox "Process saat ini tersedia untuk mode Die A dan HiKiss.", vbExclamation, "AutoCutline"
         Exit Sub
     End If
 
@@ -31,14 +33,15 @@ Private Sub cmdProcess_Click()
     End If
 
     On Error GoTo ProcessFailed
-    ACLCreateBoundingBoxLines offsetMm, CBool(Me.chkReverse.Value)
+    If isDieA Then reverseVertical = CBool(Me.chkReverse.Value)
+    ACLCreateBoundingBoxLines offsetMm, reverseVertical, includeDieAMarks:=isDieA
     Exit Sub
 
 ProcessFailed:
     MsgBox Err.Description, vbExclamation, "AutoCutline"
 End Sub
 
-Private Sub optA3_Click()
+Private Sub optDieA_Click()
     UpdateModeControls
 End Sub
 
@@ -51,7 +54,7 @@ Private Sub optHiKiss_Click()
 End Sub
 
 Private Sub UpdateModeControls()
-    Me.chkReverse.Enabled = Me.optA3.Value
+    Me.chkReverse.Enabled = Me.optDieA.Value
 End Sub
 
 Private Function TryReadOffset(ByVal text As String, ByRef offsetMm As Double) As Boolean

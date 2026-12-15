@@ -13,3 +13,7 @@
 
 [Mode A3 dan Reverse]
 + Menetapkan A3 sebagai mode awal dan menghubungkannya ke Process. Reverse hanya aktif pada A3 dan membalik arah path vertikal serta Z-order segmen dalam kolom yang sama.
+
+[Die A dan HiKiss]
++ Mengganti opsi A3 menjadi Die A dan mengaktifkan Process untuk HiKiss dengan garis potong bbox yang sudah ada.
++ Menambahkan garis bantu 5 mm di atas dan di kiri untuk Die A. Garis vertikal berpindah ke sudut bawah saat Reverse aktif. Setiap garis bantu berada di belakang kelompok garis potong searahnya.
