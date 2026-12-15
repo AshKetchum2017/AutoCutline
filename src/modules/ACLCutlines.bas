@@ -16,7 +16,7 @@ Private Type TargetBounds
     BottomY As Double
 End Type
 
-Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double)
+Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, Optional ByVal reverseVertical As Boolean = False)
     Dim doc As Document
     Dim selectedShapes As ShapeRange
     Dim targetLayer As Layer
@@ -57,6 +57,7 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double)
     End If
     horizontalCount = PlanCutSegments(horizontal, targets, targetCount, offset, tolerance, True)
     verticalCount = PlanCutSegments(vertical, targets, targetCount, offset, tolerance, False)
+    If reverseVertical Then ReverseVerticalPaths vertical, verticalCount
 
     Set lineColor = Application.CreateRGBColor(255, 0, 0)
     Set solidStyle = Application.OutlineStyles(0)
@@ -111,6 +112,39 @@ WriteFailed:
     End If
     Err.Raise errorNumber, "ACLCutlines", _
               operation & " gagal (0x" & Hex$(errorNumber) & "). " & errorDescription
+End Sub
+
+Private Sub ReverseVerticalPaths(ByRef segments() As CutSegment, ByVal count As Long)
+    Dim first As Long, last As Long, i As Long, j As Long
+    Dim startAt As Double, savedSegment As CutSegment
+
+    For i = 1 To count
+        With segments(i)
+            startAt = .StartAt
+            .StartAt = .EndAt
+            .EndAt = startAt
+        End With
+    Next i
+
+    ' The planner gives all segments of a column the same axis.
+    first = 1
+    Do While first <= count
+        last = first
+        Do While last < count
+            If segments(last + 1).Axis <> segments(first).Axis Then Exit Do
+            last = last + 1
+        Loop
+        i = first
+        j = last
+        Do While i < j
+            savedSegment = segments(i)
+            segments(i) = segments(j)
+            segments(j) = savedSegment
+            i = i + 1
+            j = j - 1
+        Loop
+        first = last + 1
+    Loop
 End Sub
 
 Private Sub ReadBoundingBoxEdges(ByVal selectedShapes As ShapeRange, _

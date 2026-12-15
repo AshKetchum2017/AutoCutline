@@ -1,0 +1,15 @@
+------------------------------------------------------------------------------------------------------------------------------------------------------
+2026-12-15
+
+[Bounding box objek petak]
++ Menambahkan Process untuk membuat curve merah horizontal dan vertikal dari tepi bbox, menggabungkan tepi segaris yang tersambung, dan memperpanjang kedua ujung dengan offset yang bisa diatur (default 2 mm).
++ Menetapkan Z-order dari belakang ke depan dengan garis horizontal atas ke bawah, lalu vertikal kiri ke kanan.
+
+[Outline garis potong]
+~ Memperbaiki kegagalan Process saat membuat garis tanpa arrowhead di CorelDRAW 2024. Pesan kegagalan pembuatan garis menyebut tahap dan kode error.
+
+[Collision offset bbox]
++ Memendekkan offset garis potong sampai batas bbox terdekat ketika perpanjangan akan memasuki petak terpilih. Sambungan T berhenti di batas petak dan perpanjangan yang menuju ruang bebas tetap tersedia.
+
+[Mode A3 dan Reverse]
++ Menetapkan A3 sebagai mode awal dan menghubungkannya ke Process. Reverse hanya aktif pada A3 dan membalik arah path vertikal serta Z-order segmen dalam kolom yang sama.

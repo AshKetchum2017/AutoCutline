@@ -1,7 +1,14 @@
 Option Explicit
 
+Private Sub chkReverse_Click()
+' Reverse hanya aktif pada mode A3. Jika Reverse diaktifkan, arah path vertikal dibalik dan Z-order segmen dalam kolom yang sama dibalik.
+End Sub
+
 Private Sub UserForm_Initialize()
     Me.txbOffset.Value = "2"
+    Me.chkReverse.Value = False
+    Me.optA3.Value = True
+    UpdateModeControls
 End Sub
 
 Private Sub cmdClose_Click()
@@ -11,6 +18,11 @@ End Sub
 Private Sub cmdProcess_Click()
     Dim offsetMm As Double
 
+    If Not Me.optA3.Value Then
+        MsgBox "Process saat ini tersedia untuk mode A3.", vbExclamation, "AutoCutline"
+        Exit Sub
+    End If
+
     If Not TryReadOffset(CStr(Me.txbOffset.Value), offsetMm) Then
         MsgBox "Masukkan offset dalam mm, minimal 0. Contoh 2 atau 2,5.", _
                vbExclamation, "AutoCutline"
@@ -19,7 +31,7 @@ Private Sub cmdProcess_Click()
     End If
 
     On Error GoTo ProcessFailed
-    ACLCreateBoundingBoxLines offsetMm
+    ACLCreateBoundingBoxLines offsetMm, CBool(Me.chkReverse.Value)
     Exit Sub
 
 ProcessFailed:
@@ -27,15 +39,19 @@ ProcessFailed:
 End Sub
 
 Private Sub optA3_Click()
-
+    UpdateModeControls
 End Sub
 
 Private Sub optHiDie_Click()
-
+    UpdateModeControls
 End Sub
 
 Private Sub optHiKiss_Click()
+    UpdateModeControls
+End Sub
 
+Private Sub UpdateModeControls()
+    Me.chkReverse.Enabled = Me.optA3.Value
 End Sub
 
 Private Function TryReadOffset(ByVal text As String, ByRef offsetMm As Double) As Boolean
