@@ -28,6 +28,13 @@ Private Type CutAxis
     LastPath As Long
 End Type
 
+Private Type HiDieAttachment
+    GapPath As Long
+    AtStart As Long
+    AtEnd As Long
+    IsAttached As Boolean
+End Type
+
 Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
                                      Optional ByVal reverseVertical As Boolean = False, _
                                      Optional ByVal includeDieAMarks As Boolean = False, _
@@ -73,7 +80,7 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     horizontalCount = PlanCutSegments(horizontal, targets, targetCount, offset, tolerance, True)
     verticalCount = PlanCutSegments(vertical, targets, targetCount, offset, tolerance, False)
     If alternatePathDirections Then
-        ArrangeHiDiePaths horizontal, horizontalCount, vertical, verticalCount, targets, targetCount, tolerance
+        ArrangeHiDiePaths horizontal, horizontalCount, vertical, verticalCount, targets, targetCount, offset, tolerance
     ElseIf reverseVertical Then
         ReverseVerticalPaths vertical, verticalCount
     End If
@@ -202,7 +209,8 @@ End Function
 
 Private Sub ArrangeHiDiePaths(ByRef horizontal() As CutSegment, ByVal horizontalCount As Long, _
                               ByRef vertical() As CutSegment, ByVal verticalCount As Long, _
-                              ByRef targets() As TargetBounds, ByVal targetCount As Long, ByVal tolerance As Double)
+                              ByRef targets() As TargetBounds, ByVal targetCount As Long, _
+                              ByVal offset As Double, ByVal tolerance As Double)
     Dim bounds As TargetBounds, halfWidth As Double, halfHeight As Double
     Dim fromRight As Boolean
 
@@ -213,20 +221,21 @@ Private Sub ArrangeHiDiePaths(ByRef horizontal() As CutSegment, ByVal horizontal
     With horizontal(horizontalCount)
         fromRight = (.EndAt > .StartAt)
     End With
-    OrderHiDieSweep vertical, verticalCount, halfHeight, halfWidth, tolerance, fromRight, False
+    OrderHiDieSweep vertical, verticalCount, halfHeight, halfWidth, tolerance, fromRight, False, _
+                     endAllowance:=2# * offset + tolerance
 End Sub
 
 Private Sub OrderHiDieSweep(ByRef segments() As CutSegment, ByVal count As Long, _
                             ByVal halfSpan As Double, ByVal halfAcross As Double, ByVal tolerance As Double, _
-                            ByVal fromLastAxis As Boolean, ByVal forward As Boolean)
+                            ByVal fromLastAxis As Boolean, ByVal forward As Boolean, _
+                            Optional ByVal endAllowance As Double = -1#)
     Dim axes() As CutAxis, axisCount As Long, axisIndex As Long
     Dim first As Long, last As Long, firstAxis As Long, lastAxis As Long, axisStep As Long
-    Dim bridgeAfter() As Long, isBridge() As Boolean
+    Dim attachments() As HiDieAttachment
     Dim ordered() As CutSegment, written As Long, i As Long
 
     ReDim axes(1 To count)
-    ReDim bridgeAfter(1 To count)
-    ReDim isBridge(1 To count)
+    ReDim attachments(1 To count)
     ReDim ordered(1 To count)
     first = 1
     Do While first <= count
@@ -251,15 +260,19 @@ Private Sub OrderHiDieSweep(ByRef segments() As CutSegment, ByVal count As Long,
         ' Keep the perimeter paths in their own sweep positions.
         If axisIndex > 1 And axisIndex < axisCount And first = axes(axisIndex).LastPath Then
             AttachHiDieBridge segments, axes, axisIndex, axisStep, _
-                              halfSpan, halfAcross, tolerance, bridgeAfter, isBridge
+                              halfSpan, halfAcross, tolerance, attachments
         End If
     Next axisIndex
+    If endAllowance >= 0# Then
+        AttachHiDieEnds segments, axes, firstAxis, lastAxis, axisStep, _
+                         halfSpan, halfAcross, tolerance, endAllowance, forward, attachments
+    End If
 
     For axisIndex = firstAxis To lastAxis Step axisStep
         first = axes(axisIndex).FirstPath
         last = axes(axisIndex).LastPath
-        If Not isBridge(first) Then
-            OrderHiDieAxis segments, first, last, bridgeAfter, halfSpan, tolerance, forward, ordered, written
+        If Not attachments(first).IsAttached Then
+            OrderHiDieAxis segments, first, last, attachments, halfSpan, tolerance, forward, ordered, written
         End If
     Next axisIndex
 
@@ -271,7 +284,7 @@ End Sub
 Private Sub AttachHiDieBridge(ByRef segments() As CutSegment, ByRef axes() As CutAxis, _
                               ByVal axisIndex As Long, ByVal axisStep As Long, ByVal halfSpan As Double, _
                               ByVal halfAcross As Double, ByVal tolerance As Double, _
-                              ByRef bridgeAfter() As Long, ByRef isBridge() As Boolean)
+                              ByRef attachments() As HiDieAttachment)
     Dim candidate As Long, neighbor As Long, side As Long, i As Long, bestGap As Long
     Dim distance As Double, bestDistance As Double
 
@@ -283,7 +296,7 @@ Private Sub AttachHiDieBridge(ByRef segments() As CutSegment, ByRef axes() As Cu
         distance = Abs(segments(candidate).Axis - segments(axes(neighbor).FirstPath).Axis)
         If distance < bestDistance - tolerance Then
             For i = axes(neighbor).FirstPath To axes(neighbor).LastPath - 1
-                If bridgeAfter(i) = 0 And IsCloseHiDieGap(segments, i, halfSpan, tolerance) Then
+                If attachments(i).GapPath = 0 And IsCloseHiDieGap(segments, i, halfSpan, tolerance) Then
                     If segments(candidate).StartAt >= segments(i).EndAt - tolerance And _
                        segments(candidate).EndAt <= segments(i + 1).StartAt + tolerance Then
                         bestDistance = distance
@@ -296,10 +309,93 @@ Private Sub AttachHiDieBridge(ByRef segments() As CutSegment, ByRef axes() As Cu
     Next side
 
     If bestGap <> 0 Then
-        bridgeAfter(bestGap) = candidate
-        isBridge(candidate) = True
+        attachments(bestGap).GapPath = candidate
+        attachments(candidate).IsAttached = True
     End If
 End Sub
+
+Private Sub AttachHiDieEnds(ByRef segments() As CutSegment, ByRef axes() As CutAxis, _
+                            ByVal firstAxis As Long, ByVal lastAxis As Long, ByVal axisStep As Long, _
+                            ByVal halfSpan As Double, ByVal halfAcross As Double, ByVal tolerance As Double, _
+                            ByVal endAllowance As Double, ByVal forward As Boolean, _
+                            ByRef attachments() As HiDieAttachment)
+    Dim nextLongAxis() As Long, longAxis As Long, axisIndex As Long, candidate As Long
+    Dim side As Long, hostAxis As Long, host As Long, bestHost As Long
+    Dim distance As Double, bestDistance As Double
+    Dim atStart As Boolean, bestAtStart As Boolean, matched As Boolean
+
+    ReDim nextLongAxis(1 To UBound(axes))
+    For axisIndex = lastAxis To firstAxis Step -axisStep
+        nextLongAxis(axisIndex) = longAxis
+        If IsLongHiDieAxis(segments, axes(axisIndex), halfSpan, tolerance) Then longAxis = axisIndex
+    Next axisIndex
+
+    longAxis = 0
+    For axisIndex = firstAxis To lastAxis Step axisStep
+        candidate = axes(axisIndex).FirstPath
+        If IsLongHiDieAxis(segments, axes(axisIndex), halfSpan, tolerance) Then
+            longAxis = axisIndex
+        ElseIf axisIndex <> firstAxis And axisIndex <> lastAxis And _
+               candidate = axes(axisIndex).LastPath And Not attachments(candidate).IsAttached Then
+            bestHost = 0
+            bestDistance = halfAcross
+            ' Skip other short axes. On a tie, use the long axis ahead in the sweep.
+            For side = 1 To 2
+                hostAxis = nextLongAxis(axisIndex)
+                If side = 2 Then hostAxis = longAxis
+                If hostAxis <> 0 Then
+                    host = axes(hostAxis).FirstPath
+                    distance = Abs(segments(candidate).Axis - segments(host).Axis)
+                    If distance < bestDistance - tolerance Then
+                        matched = MatchHiDieEnd(segments(candidate), segments(host), attachments(host), _
+                                                hostAxis = firstAxis, forward, endAllowance, tolerance, atStart)
+                        If matched Then
+                            bestHost = host
+                            bestDistance = distance
+                            bestAtStart = atStart
+                        End If
+                    End If
+                End If
+            Next side
+            If bestHost <> 0 Then
+                If bestAtStart Then
+                    attachments(bestHost).AtStart = candidate
+                Else
+                    attachments(bestHost).AtEnd = candidate
+                End If
+                attachments(candidate).IsAttached = True
+            End If
+        End If
+    Next axisIndex
+End Sub
+
+Private Function IsLongHiDieAxis(ByRef segments() As CutSegment, ByRef axis As CutAxis, _
+                                  ByVal halfSpan As Double, ByVal tolerance As Double) As Boolean
+    If axis.FirstPath <> axis.LastPath Then Exit Function
+    With segments(axis.FirstPath)
+        IsLongHiDieAxis = (.EndAt - .StartAt > halfSpan + tolerance)
+    End With
+End Function
+
+Private Function MatchHiDieEnd(ByRef candidate As CutSegment, ByRef host As CutSegment, _
+                               ByRef attachment As HiDieAttachment, ByVal firstAxis As Boolean, _
+                               ByVal forward As Boolean, ByVal endAllowance As Double, _
+                               ByVal tolerance As Double, ByRef atStart As Boolean) As Boolean
+    ' The first vertical cut still starts on the perimeter selected by the last horizontal.
+    If attachment.AtStart = 0 And (Not firstAxis Or Not forward) Then
+        If candidate.StartAt < host.StartAt - tolerance And Abs(candidate.EndAt - host.StartAt) <= endAllowance Then
+            atStart = True
+            MatchHiDieEnd = True
+            Exit Function
+        End If
+    End If
+    If attachment.AtEnd = 0 And (Not firstAxis Or forward) Then
+        If candidate.EndAt > host.EndAt + tolerance And Abs(candidate.StartAt - host.EndAt) <= endAllowance Then
+            atStart = False
+            MatchHiDieEnd = True
+        End If
+    End If
+End Function
 
 Private Function IsCloseHiDieGap(ByRef segments() As CutSegment, ByVal earlierIndex As Long, _
                                  ByVal halfSpan As Double, ByVal tolerance As Double) As Boolean
@@ -307,10 +403,10 @@ Private Function IsCloseHiDieGap(ByRef segments() As CutSegment, ByVal earlierIn
 End Function
 
 Private Sub OrderHiDieAxis(ByRef segments() As CutSegment, ByVal first As Long, ByVal last As Long, _
-                            ByRef bridgeAfter() As Long, ByVal halfSpan As Double, ByVal tolerance As Double, _
+                            ByRef attachments() As HiDieAttachment, ByVal halfSpan As Double, ByVal tolerance As Double, _
                             ByRef forward As Boolean, ByRef ordered() As CutSegment, ByRef written As Long)
     Dim fromIndex As Long, toIndex As Long, pathStep As Long
-    Dim i As Long, gapIndex As Long, bridge As Long
+    Dim i As Long, gapIndex As Long, bridge As Long, before As Long, after As Long
     Dim cutLength As Double
 
     Do While first <= last
@@ -336,11 +432,20 @@ Private Sub OrderHiDieAxis(ByRef segments() As CutSegment, ByVal first As Long, 
 
         cutLength = 0#
         For i = fromIndex To toIndex Step pathStep
+            If forward Then
+                before = attachments(i).AtStart
+                after = attachments(i).AtEnd
+            Else
+                before = attachments(i).AtEnd
+                after = attachments(i).AtStart
+            End If
+            If before <> 0 Then AppendHiDiePath ordered, written, segments(before), forward, cutLength
             AppendHiDiePath ordered, written, segments(i), forward, cutLength
+            If after <> 0 Then AppendHiDiePath ordered, written, segments(after), forward, cutLength
             If i <> toIndex Then
                 gapIndex = i
                 If Not forward Then gapIndex = i - 1
-                bridge = bridgeAfter(gapIndex)
+                bridge = attachments(gapIndex).GapPath
                 If bridge <> 0 Then AppendHiDiePath ordered, written, segments(bridge), forward, cutLength
             End If
         Next i

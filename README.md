@@ -40,6 +40,7 @@ HiDie memakai geometri garis potong yang sama dengan HiKiss. Bedanya ada pada ar
 2. Segmen tunggal dari sumbu tetangga dapat disisipkan jika seluruh segmen muat di celah dan jarak antarsumbunya kurang dari separuh bentang pada arah melintang. Segmen di sumbu terluar tetap pada urutan lintasannya. Jika kedua tetangga sama dekat, HiDie mendahulukan sumbu berikutnya menurut arah sweep. Segmen sisipan tetap berupa curve terpisah.
 3. Arah lintasan berikutnya berbalik jika total panjang curve yang dilalui melebihi **50% lebar bbox gabungan** untuk horizontal atau **50% tinggi bbox gabungan** untuk vertikal, dengan toleransi numerik **0,001 mm**. Panjang perpindahan di celah tidak dihitung.
 4. Setelah sweep horizontal selesai, sweep vertikal dimulai dari sisi tempat path horizontal terakhir berakhir. Path vertikal pertama berjalan dari bawah ke atas.
+5. Segmen vertikal pendek yang berada dekat ujung garis panjang dapat dilalui sebelum atau sesudah garis itu, searah dengan path-nya. HiDie memeriksa garis panjang terdekat di tiap sisi dan mendahulukan garis di depan sesuai urutan sweep jika jaraknya sama. Segmen pendek tetap berupa curve terpisah.
 
 Macro menata arah curve dan Z-order di CorelDRAW. Urutan yang dipakai mesin atau software cutting perlu diperiksa pada alur ekspor dan produksi yang digunakan.
 

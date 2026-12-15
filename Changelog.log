@@ -23,3 +23,6 @@
 
 [HiDie - sambungan arah]
 ~ HiDie mempertahankan arah pada segmen segaris yang berdekatan dan bisa menyisipkan segmen pendek dari sumbu tetangga di dalam celah. Arah berikutnya berbalik hanya jika panjang curve yang dilalui searah melebihi 50% lebar atau tinggi bbox susunan.
+
+[HiDie - sambungan ujung vertikal]
+~ Menata Z-order dan arah segmen vertikal pendek agar dapat dipotong sebelum atau sesudah garis panjang terdekat dalam arah yang sama.
