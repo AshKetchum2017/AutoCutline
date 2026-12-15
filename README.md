@@ -1,34 +1,93 @@
 # AutoCutline
 
-Macro CorelDRAW VBA untuk membuat garis potong horizontal dan vertikal dari bounding box (bbox) rectangle dan objek petak.
+AutoCutline adalah macro VBA untuk CorelDRAW 2024 yang membuat garis potong horizontal dan vertikal dari sisi **bounding box (bbox)** petak yang dipilih. Saat beberapa petak berbagi tepi, AutoCutline menggabungkan garis yang segaris dan tersambung agar tepi bersama cukup diwakili satu garis.
 
-## Cara pakai
+> **Status: belum selesai, masih dalam tahap pengembangan dan uji coba.** Die A, HiDie, dan HiKiss tersedia untuk dicoba. Periksa hasil pada salinan dokumen, terutama sambungan T serta urutan dan arah path HiDie, sebelum memakai hasilnya untuk produksi.
 
-1. Jalankan macro `AutoCutline` untuk membuka `AutoCutlineMenu`.
-2. Pada halaman aktif, pilih setiap petak yang akan diproses. Jika semua petak dipilih sebagai satu group, macro membaca satu bbox untuk seluruh group.
-3. Isi **Offset** dalam mm. Nilai awalnya `2`. Masukkan `0` agar ujung garis berhenti tepat di batas bbox. Pecahan dapat ditulis dengan koma atau titik.
-4. Pilih **Die A**, **HiDie**, atau **HiKiss**, lalu klik **Process**. Die A terpilih saat form dibuka. Garis potong dibuat sebagai curve terbuka merah pada layer halaman yang aktif, terlihat, dan bisa diedit. Seleksi objek sumber dipulihkan setelah proses.
+## Cara Pakai
 
-Garis mengikuti bbox tanpa ketebalan outline objek. Tepi yang segaris dan bersambung menghasilkan satu curve, termasuk saat perpanjangan ujung saling menyentuh. Offset memperpanjang kedua ujung sepanjang arah garis. Posisi garis horizontal atau vertikal tetap mengikuti sisi bbox.
+1. Buka `AutoCutlineMenu` dan aktifkan layer halaman biasa yang terlihat serta bisa diedit.
+2. Pilih setiap petak yang ingin diberi garis potong. Jika seluruh susunan dipilih sebagai satu group, macro hanya membaca bbox group tersebut. Untuk mendapatkan garis di antara petak, pilih petaknya sebagai objek terpisah.
+3. Isi **Offset** (`txbOffset`) dalam mm. Nilai awalnya **2 mm**; isi `0` untuk memakai tepi bbox tanpa perpanjangan. Nilai harus nonnegatif dan boleh memakai koma atau titik desimal, misalnya `2,5` atau `2.5`.
+4. Pilih mode dan klik **Process** (`cmdProcess`). Periksa curve yang dibuat pada layer aktif. **Close** (`cmdClose`) menutup form.
 
-Jika perpanjangan akan masuk ke bagian dalam bbox petak terpilih, ujung garis berhenti di batas bbox terdekat. Pada sambungan T, ujung berhenti tepat di batas petak yang menghalangi. Perpanjangan di perimeter dan yang berjalan sepanjang sisi bbox tetap berlaku selama jalurnya bebas.
+## Mode Pemotongan
 
-Pada grid rapat 6 kolom × 9 baris, HiKiss menghasilkan 17 curve merah. Dari belakang ke depan, 10 garis horizontal diurutkan dari atas ke bawah, diikuti 7 garis vertikal dari kiri ke kanan. Die A menambahkan dua curve hitam. Seluruh hasil berada dalam satu grup perintah Undo.
+| Mode | Kontrol | Hasil dan urutan |
+| --- | --- | --- |
+| **Die A** | `optDieA` | Mode awal. Membuat garis potong dan dua garis bantu hitam. Mendukung **Reverse** untuk jalur vertikal. |
+| **HiDie** | `optHiDie` | Membuat garis potong tanpa garis bantu. Arah dan urutan segmen mengikuti aturan lintasan HiDie. |
+| **HiKiss** | `optHiKiss` | Membuat garis potong tanpa garis bantu. Dari belakang ke depan, garis horizontal diurutkan dari atas ke bawah, lalu garis vertikal dari kiri ke kanan. |
 
-HiDie memakai geometri garis potong yang sama dengan HiKiss. Urutan potong dan Z-order berjalan dari baris atas ke bawah, dimulai dari kiri ke kanan. Setelah horizontal terakhir, urutan vertikal mulai dari sisi tempat path itu berakhir dan bergerak ke sisi seberang. Path vertikal pertama berjalan dari bawah ke atas.
+Pada **Die A** dan **HiKiss**, path horizontal berjalan dari kiri ke kanan dan path vertikal dari atas ke bawah. **Reverse** (`chkReverse`) hanya berlaku pada Die A: arah path vertikal menjadi dari bawah ke atas, dan segmen dalam kolom yang sama diurutkan dari bawah ke atas dalam Z-order belakang ke depan. Urutan antarkolom serta arah horizontal tetap.
 
-Segmen segaris dengan celah kurang dari 50% bentang kelompok dapat dilalui searah. Segmen pendek yang berdiri sendiri pada sumbu tetangga dapat disisipkan jika seluruhnya berada di dalam celah. Jika kedua sumbu sama dekat, HiDie mendahulukan sumbu berikutnya sesuai arah urutan. Setiap segmen tetap berupa curve terpisah.
+### Garis Bantu Die A
 
-Arah potong berikutnya berbalik setelah total panjang curve dalam satu lintasan melebihi 50% lebar bbox gabungan untuk horizontal, atau 50% tingginya untuk vertikal. Jarak perpindahan di celah dikecualikan dari total. Pada panjang 50% atau kurang, lintasan berikutnya mulai lagi dengan arah yang sama.
+Die A membuat dua garis bantu hitam, masing-masing sepanjang **5 mm**, berdasarkan bbox gabungan selection:
 
-**Reverse** (`chkReverse`) aktif hanya pada Die A. Saat kosong, path vertikal berjalan dari atas ke bawah dan segmen atas di kolom yang sama berada di belakang segmen bawah. Saat dicentang, path vertikal berjalan dari bawah ke atas dan segmen bawah berada di belakang segmen atas. Path horizontal berjalan dari kiri ke kanan.
+| Garis bantu | Posisi |
+| --- | --- |
+| Horizontal | Di atas susunan, mulai **20 mm dari kiri**. |
+| Vertikal | Di kiri susunan, mulai **10 mm dari atas**. Dengan **Reverse**, mulai **10 mm dari bawah** dan mengarah ke atas. |
 
-Die A membuat satu garis bantu horizontal di atas bbox seluruh seleksi dan satu garis bantu vertikal di kiri. Keduanya berwarna hitam dan panjangnya 5 mm. Garis horizontal mulai 20 mm dari kiri. Garis vertikal mulai 10 mm dari atas, atau 10 mm dari bawah saat Reverse aktif. Jika bentang terlalu pendek untuk inset tersebut, garis bantu dipusatkan sepanjang sisi itu.
+Jika panjang sisi tidak cukup untuk inset dan garis 5 mm, garis bantu dipusatkan sepanjang sisi tersebut. Jarak garis bantu dari bbox adalah nilai terbesar antara **5 mm** dan **Offset + 3 mm**. Dalam Z-order, tiap garis bantu berada di belakang kelompok garis potong yang searah dengannya.
 
-Jarak awal garis bantu ke bbox adalah 5 mm. Untuk offset yang lebih besar, jarak bertambah agar tersisa minimal 3 mm dari batas perpanjangan garis potong. Setiap garis bantu berada di belakang kelompok garis potong searahnya dalam Z-order.
+### Arah Path HiDie
 
-## Pemasangan
+HiDie memakai geometri garis potong yang sama dengan HiKiss. Bedanya ada pada arah path dan urutan curve dalam Z-order:
 
-Salin kode `src/modules/ACLCutlines.bas` ke standard module `ACLCutlines`. Gunakan kode `src/forms/AutoCutlineMenu.vba` pada UserForm `AutoCutlineMenu` yang sudah ada. Atur properti `(Name)` OptionButton Die A ke `optDieA` di VBE. Gunakan `src/wizard/AutoCutlineWizard.bas` sebagai sumber macro pembuka.
+1. Lintasan horizontal dimulai dari baris paling atas dengan arah kiri ke kanan. Segmen yang segaris dapat diteruskan searah jika celahnya kurang dari separuh lebar bbox gabungan untuk horizontal atau separuh tingginya untuk vertikal.
+2. Segmen tunggal dari sumbu tetangga dapat disisipkan jika seluruh segmen muat di celah dan jarak antarsumbunya kurang dari separuh bentang pada arah melintang. Segmen di sumbu terluar tetap pada urutan lintasannya. Jika kedua tetangga sama dekat, HiDie mendahulukan sumbu berikutnya menurut arah sweep. Segmen sisipan tetap berupa curve terpisah.
+3. Arah lintasan berikutnya berbalik jika total panjang curve yang dilalui melebihi **50% lebar bbox gabungan** untuk horizontal atau **50% tinggi bbox gabungan** untuk vertikal, dengan toleransi numerik **0,001 mm**. Panjang perpindahan di celah tidak dihitung.
+4. Setelah sweep horizontal selesai, sweep vertikal dimulai dari sisi tempat path horizontal terakhir berakhir. Path vertikal pertama berjalan dari bawah ke atas.
 
-Uji VBE dan CorelDRAW untuk aturan sambungan dan pergantian arah HiDie masih pending.
+Macro menata arah curve dan Z-order di CorelDRAW. Urutan yang dipakai mesin atau software cutting perlu diperiksa pada alur ekspor dan produksi yang digunakan.
+
+## Aturan Garis dan Offset
+
+- **Acuan petak:** bbox sejajar sumbu halaman, tanpa ketebalan outline objek sumber. Macro tidak mengikuti kontur asli atau sudut objek yang diputar. Objek dengan bbox tanpa luas dilewati.
+- **Penggabungan:** tepi yang segaris dan bersentuhan atau bertumpuk digabung dengan toleransi **0,001 mm**. Setelah offset diterapkan, segmen segaris yang ujungnya benar-benar bertemu atau bertumpuk dapat bergabung lagi.
+- **Perpanjangan:** Offset menambah panjang di kedua ujung sepanjang arah garis. Garis tetap berada pada sumbu tepi bbox; Offset tidak menggeser garis menjauhi petak.
+- **Sambungan T:** jika perpanjangan akan masuk ke bagian dalam bbox petak terpilih, ujungnya berhenti di batas terdekat. Pemeriksaan ini hanya membatasi perpanjangan, tidak memperbaiki tumpang tindih pada petak sumber atau menghindari objek yang tidak dipilih.
+
+Sebagai contoh, grid rapat **6 kolom × 9 baris** dengan setiap petak dipilih terpisah menghasilkan **17 garis potong**: 10 horizontal dan 7 vertikal. Die A menambahkan dua garis bantu.
+
+## Hasil dan Undo
+
+Garis potong dibuat sebagai **curve terbuka** berwarna merah RGB `255, 0, 0` pada layer halaman aktif. Garis bantu Die A memakai hitam RGB `0, 0, 0`. Keduanya memakai outline solid **0,0762 mm**, ujung datar, tanpa fill dan tanpa arrowhead. Master layer, layer khusus, dan layer yang tersembunyi atau tidak dapat diedit tidak dipakai sebagai tujuan.
+
+Process mempertahankan objek sumber dan memulihkan selection setelah berhasil. Semua garis dari satu Process berada dalam **satu langkah Undo**. Menjalankan Process lagi membuat set garis tambahan. Jika penulisan gagal, macro mencoba menghapus garis yang dibuat pada proses tersebut; jika pembersihan tidak lengkap, periksa layer aktif sebelum melanjutkan.
+
+## Pemasangan dari Source
+
+Repo menyediakan source modul dan kode UserForm untuk **CorelDRAW 2024 dengan VBA**. Layout `.frm/.frx`, paket `.gms` siap pakai, dan macro pembuka tidak disertakan.
+
+1. Di editor VBA CorelDRAW, masukkan kode [ACLCutlines.bas](src/modules/ACLCutlines.bas) ke standard module bernama `ACLCutlines`.
+2. Buat atau gunakan UserForm bernama `AutoCutlineMenu`, lalu masukkan kode [AutoCutlineMenu.vba](src/forms/AutoCutlineMenu.vba) ke modul kode form.
+3. Siapkan kontrol berikut. Letakkan ketiga OptionButton dalam grup yang sama agar hanya satu mode dapat dipilih.
+
+| Tipe | `(Name)` | Label atau fungsi |
+| --- | --- | --- |
+| TextBox | `txbOffset` | Offset dalam mm; nilai awal `2` diisi oleh kode. |
+| OptionButton | `optDieA` | Die A |
+| OptionButton | `optHiDie` | HiDie |
+| OptionButton | `optHiKiss` | HiKiss |
+| CheckBox | `chkReverse` | Reverse |
+| CommandButton | `cmdProcess` | Process |
+| CommandButton | `cmdClose` | Close |
+
+Untuk membuka form sambil tetap bisa memilih objek di dokumen, buat prosedur pembuka seperti contoh berikut pada standard module:
+
+```vb
+Public Sub OpenAutoCutline()
+    AutoCutlineMenu.Show vbModeless
+End Sub
+```
+
+Kompilasi project di editor VBA, lalu jalankan prosedur pembuka tersebut. Riwayat pengembangan tersedia di [Changelog.log](Changelog.log).
+
+## Lisensi dan Masukan
+
+Project ini menggunakan **MIT License**; lihat [LICENSE](LICENSE).
+
+Source boleh dipelajari dan dikembangkan, dan issue/feedback tentang bug, edge case, CorelDRAW API, architecture, atau improvement sangat dihargai.
