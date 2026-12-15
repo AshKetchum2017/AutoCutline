@@ -9,6 +9,10 @@ Private Const DIE_A_HORIZONTAL_INSET_MM As Double = 20#
 Private Const DIE_A_VERTICAL_INSET_MM As Double = 10#
 Private Const HI_DIE_PATH_FRACTION As Double = 0.5
 Private Const MARK_INDEX As Long = 0
+Private Const GROUP_PROPERTY As String = "Rin.AutoCutline"
+Private Const GROUP_ROLE_INDEX As Long = 1
+Private Const TARGET_GROUP_ROLE As String = "Targets"
+Private Const CUTLINE_GROUP_ROLE As String = "Cutlines"
 
 Private Type CutSegment
     Axis As Double
@@ -40,18 +44,19 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
                                      Optional ByVal includeDieAMarks As Boolean = False, _
                                      Optional ByVal alternatePathDirections As Boolean = False)
     Dim doc As Document
-    Dim selectedShapes As ShapeRange
+    Dim selectedShapes As ShapeRange, targetRoots As ShapeRange, outputShapes As ShapeRange
     Dim targetLayer As Layer
+    Dim sourceLayer As Layer, sourceGroup As Shape, cutlineGroup As Shape
     Dim horizontal() As CutSegment, vertical() As CutSegment
     Dim targets() As TargetBounds, targetCount As Long
     Dim horizontalCount As Long, verticalCount As Long, outputCount As Long, firstSegment As Long
     Dim unitPerMm As Double, offset As Double, tolerance As Double, outlineWidth As Double
-    Dim lineColor As Color, markColor As Color, segmentColor As Color, solidStyle As OutlineStyle
+    Dim lineColor As Color, solidStyle As OutlineStyle
     Dim noArrow As ArrowHead
     Dim created() As Shape, lineShape As Shape
     Dim i As Long, createdCount As Long
     Dim operation As String, errorNumber As Long, errorDescription As String
-    Dim cleanupFailed As Boolean
+    Dim cleanupFailed As Boolean, sourceGroupingStarted As Boolean
 
     If offsetMm < 0# Then
         Err.Raise vbObjectError + 5601, , "Offset minimal 0 mm."
@@ -73,7 +78,8 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     unitPerMm = Application.ConvertUnits(1#, cdrMillimeter, doc.Unit)
     offset = offsetMm * unitPerMm
     tolerance = JOIN_TOLERANCE_MM * unitPerMm
-    ReadBoundingBoxEdges selectedShapes, targets, targetCount, horizontal, vertical
+    Set targetRoots = New ShapeRange
+    ReadBoundingBoxEdges selectedShapes, targetRoots, targets, targetCount, horizontal, vertical
     If targetCount = 0 Then
         Err.Raise vbObjectError + 5605, , "Pilihan tidak memiliki objek dengan bbox yang berisi luas."
     End If
@@ -85,13 +91,12 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
         ReverseVerticalPaths vertical, verticalCount
     End If
 
-    Set lineColor = Application.CreateRGBColor(255, 0, 0)
+    Set lineColor = Application.CreateCMYKColor(0, 100, 100, 0)
     firstSegment = 1
     outputCount = horizontalCount + verticalCount
     If includeDieAMarks Then
         PlanDieAMarks targets, targetCount, unitPerMm, offset, reverseVertical, _
                       horizontal(MARK_INDEX), vertical(MARK_INDEX)
-        Set markColor = Application.CreateRGBColor(0, 0, 0)
         firstSegment = MARK_INDEX
         outputCount = outputCount + 2
     End If
@@ -100,6 +105,7 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     Set noArrow = Application.ArrowHeads(0)
     outlineWidth = OUTLINE_WIDTH_MM * unitPerMm
     ReDim created(1 To outputCount)
+    Set outputShapes = New ShapeRange
 
     doc.BeginCommandGroup "AutoCutline"
     On Error GoTo WriteFailed
@@ -107,35 +113,47 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     ' Push each line to the front in the requested back-to-front order.
     For i = firstSegment To horizontalCount
         operation = "Membuat segmen horizontal"
-        If i = MARK_INDEX Then
-            Set segmentColor = markColor
-        Else
-            Set segmentColor = lineColor
-        End If
         With horizontal(i)
             Set lineShape = targetLayer.CreateLineSegment(.StartAt, -.Axis, .EndAt, -.Axis)
         End With
         createdCount = createdCount + 1
         Set created(createdCount) = lineShape
-        FormatCutline lineShape, outlineWidth, segmentColor, solidStyle, noArrow, operation
+        FormatCutline lineShape, outlineWidth, lineColor, solidStyle, noArrow, operation
     Next i
     For i = firstSegment To verticalCount
         operation = "Membuat segmen vertikal"
-        If i = MARK_INDEX Then
-            Set segmentColor = markColor
-        Else
-            Set segmentColor = lineColor
-        End If
         With vertical(i)
             Set lineShape = targetLayer.CreateLineSegment(.Axis, -.StartAt, .Axis, -.EndAt)
         End With
         createdCount = createdCount + 1
         Set created(createdCount) = lineShape
-        FormatCutline lineShape, outlineWidth, segmentColor, solidStyle, noArrow, operation
+        FormatCutline lineShape, outlineWidth, lineColor, solidStyle, noArrow, operation
     Next i
 
+    operation = "Membuat group Cutline"
+    For i = 1 To createdCount
+        outputShapes.Add created(i)
+    Next i
+    GroupInStackOrder outputShapes, targetLayer, cutlineGroup
+    cutlineGroup.Name = "AutoCutline - Cutline"
+    cutlineGroup.Properties.Item(GROUP_PROPERTY, GROUP_ROLE_INDEX) = CUTLINE_GROUP_ROLE
+
+    operation = "Memeriksa posisi target"
+    Set sourceLayer = ContiguousTargetLayer(targetRoots)
+    If Not sourceLayer Is Nothing Then
+        operation = "Membuat group Target"
+        sourceGroupingStarted = True
+        GroupInStackOrder targetRoots, sourceLayer, sourceGroup
+        sourceGroup.Name = "AutoCutline - Target"
+        sourceGroup.Properties.Item(GROUP_PROPERTY, GROUP_ROLE_INDEX) = TARGET_GROUP_ROLE
+    End If
+
     operation = "Memulihkan seleksi objek sumber"
-    selectedShapes.CreateSelection
+    If sourceGroup Is Nothing Then
+        targetRoots.CreateSelection
+    Else
+        sourceGroup.CreateSelection
+    End If
     operation = "Menutup grup Undo"
     doc.EndCommandGroup
     Exit Sub
@@ -144,19 +162,92 @@ WriteFailed:
     errorNumber = Err.Number
     errorDescription = Err.Description
     On Error Resume Next
-    For i = createdCount To 1 Step -1
+    If sourceGroupingStarted Then
         Err.Clear
-        created(i).Delete
+        doc.EndCommandGroup
+        If Err.Number = 0 Then doc.Undo 1
         If Err.Number <> 0 Then cleanupFailed = True
-    Next i
-    selectedShapes.CreateSelection
-    doc.EndCommandGroup
+        selectedShapes.CreateSelection
+    Else
+        Err.Clear
+        If cutlineGroup Is Nothing Then
+            For i = createdCount To 1 Step -1
+                Err.Clear
+                created(i).Delete
+                If Err.Number <> 0 Then cleanupFailed = True
+            Next i
+        Else
+            cutlineGroup.Delete
+            If Err.Number <> 0 Then cleanupFailed = True
+        End If
+        selectedShapes.CreateSelection
+        doc.EndCommandGroup
+    End If
     On Error GoTo 0
     If cleanupFailed Then
-        errorDescription = errorDescription & vbCrLf & "Periksa garis hasil yang tersisa pada layer aktif."
+        errorDescription = errorDescription & vbCrLf & "Periksa keadaan target dan hasil pada dokumen."
     End If
     Err.Raise errorNumber, "ACLCutlines", _
               operation & " gagal (0x" & Hex$(errorNumber) & "). " & errorDescription
+End Sub
+
+Private Function ContiguousTargetLayer(ByVal targets As ShapeRange) As Layer
+    Dim sourceLayer As Layer, memberLayer As Layer, member As Shape
+    Dim firstZ As Long, lastZ As Long, z As Long
+
+    If targets.Count < 2 Then Exit Function
+    Set sourceLayer = targets(1).Layer
+    If sourceLayer.Master Or sourceLayer.IsSpecialLayer Or Not sourceLayer.Editable Then Exit Function
+    firstZ = sourceLayer.Shapes.Count
+    For Each member In targets
+        If member.Locked Or Not member.ParentGroup Is Nothing Then Exit Function
+        Set memberLayer = member.Layer
+        If memberLayer.Index <> sourceLayer.Index Or memberLayer.Page.Index <> sourceLayer.Page.Index Then Exit Function
+        z = member.ZOrder
+        If z < 1 Or z > sourceLayer.Shapes.Count Then Exit Function
+        If sourceLayer.Shapes(z).StaticID <> member.StaticID Then Exit Function
+        If z < firstZ Then firstZ = z
+        If z > lastZ Then lastZ = z
+    Next member
+    If lastZ - firstZ + 1 = targets.Count Then Set ContiguousTargetLayer = sourceLayer
+End Function
+
+Private Sub GroupInStackOrder(ByVal members As ShapeRange, ByVal layer As Layer, ByRef result As Shape)
+    Dim expectedIds() As Long, above As Shape, member As Shape
+    Dim firstZ As Long, i As Long
+
+    firstZ = layer.Shapes.Count
+    For Each member In members
+        If member.ZOrder < firstZ Then firstZ = member.ZOrder
+    Next member
+    ReDim expectedIds(1 To members.Count)
+    For i = 1 To members.Count
+        Set member = layer.Shapes(firstZ + i - 1)
+        If Not members.Exists(member) Then
+            Err.Raise vbObjectError + 5606, , "Objek pada layer tidak berurutan untuk dibuat group."
+        End If
+        expectedIds(i) = member.StaticID
+    Next i
+    If firstZ > 1 Then Set above = layer.Shapes(firstZ - 1)
+    Set result = members.Group
+    If result.Layer.Index <> layer.Index Or result.Layer.Page.Index <> layer.Page.Index Then
+        Err.Raise vbObjectError + 5607, , "Group berpindah layer."
+    End If
+    If result.ZOrder <> firstZ Then
+        If above Is Nothing Then
+            result.OrderToFront
+        Else
+            result.OrderBackOf above
+        End If
+    End If
+    If result.ZOrder <> firstZ Or result.Shapes.Count <> UBound(expectedIds) Then
+        Err.Raise vbObjectError + 5608, , "Posisi atau jumlah anggota group berubah."
+    End If
+    For i = 1 To UBound(expectedIds)
+        If result.Shapes(i).StaticID <> expectedIds(i) Then
+            Err.Raise vbObjectError + 5609, , "Urutan tumpukan anggota group berubah."
+        End If
+    Next i
 End Sub
 
 Private Sub PlanDieAMarks(ByRef targets() As TargetBounds, ByVal count As Long, _
@@ -509,39 +600,61 @@ Private Sub ReversePathOrder(ByRef segments() As CutSegment, ByVal first As Long
 End Sub
 
 Private Sub ReadBoundingBoxEdges(ByVal selectedShapes As ShapeRange, _
-                                 ByRef targets() As TargetBounds, ByRef targetCount As Long, _
+                                 ByVal targetRoots As ShapeRange, ByRef targets() As TargetBounds, ByRef targetCount As Long, _
                                  ByRef horizontal() As CutSegment, ByRef vertical() As CutSegment)
     Dim sourceShape As Shape
-    Dim x As Double, y As Double, width As Double, height As Double
-    Dim rightX As Double, topY As Double
-    Dim edgeIndex As Long
+    Dim edgeIndex As Long, i As Long, previousCount As Long
 
     ReDim targets(1 To selectedShapes.Count)
-    ' Reserve index zero for the optional mark drawn behind each set of cutlines.
-    ReDim horizontal(MARK_INDEX To selectedShapes.Count * 2)
-    ReDim vertical(MARK_INDEX To selectedShapes.Count * 2)
-
     For Each sourceShape In selectedShapes
-        sourceShape.GetBoundingBox x, y, width, height, False
-        If width > 0# And height > 0# Then
-            rightX = x + width
-            topY = y + height
-            targetCount = targetCount + 1
-            With targets(targetCount)
-                .LeftX = x
-                .RightX = rightX
-                .TopY = topY
-                .BottomY = y
-            End With
-
-            ' Use negative Y so sorting ascending follows the page from top to bottom.
-            edgeIndex = 2 * targetCount - 1
-            SetSegment horizontal(edgeIndex), -topY, x, rightX
-            SetSegment horizontal(edgeIndex + 1), -y, x, rightX
-            SetSegment vertical(edgeIndex), x, -topY, -y
-            SetSegment vertical(edgeIndex + 1), rightX, -topY, -y
-        End If
+        previousCount = targetCount
+        CollectTargetBounds sourceShape, targets, targetCount
+        If targetCount > previousCount Then targetRoots.Add sourceShape
     Next sourceShape
+
+    ' Reserve index zero for the optional mark drawn behind each set of cutlines.
+    ReDim horizontal(MARK_INDEX To targetCount * 2)
+    ReDim vertical(MARK_INDEX To targetCount * 2)
+    For i = 1 To targetCount
+        edgeIndex = 2 * i - 1
+        With targets(i)
+            ' Use negative Y so sorting ascending follows the page from top to bottom.
+            SetSegment horizontal(edgeIndex), -.TopY, .LeftX, .RightX
+            SetSegment horizontal(edgeIndex + 1), -.BottomY, .LeftX, .RightX
+            SetSegment vertical(edgeIndex), .LeftX, -.TopY, -.BottomY
+            SetSegment vertical(edgeIndex + 1), .RightX, -.TopY, -.BottomY
+        End With
+    Next i
+End Sub
+
+Private Sub CollectTargetBounds(ByVal sourceShape As Shape, ByRef targets() As TargetBounds, ByRef targetCount As Long)
+    Dim member As Shape
+    Dim x As Double, y As Double, width As Double, height As Double
+
+    If sourceShape.Type = cdrGroupShape Then
+        If sourceShape.Properties.Exists(GROUP_PROPERTY, GROUP_ROLE_INDEX) Then
+            Select Case CStr(sourceShape.Properties.Item(GROUP_PROPERTY, GROUP_ROLE_INDEX))
+                Case CUTLINE_GROUP_ROLE
+                    Exit Sub
+                Case TARGET_GROUP_ROLE
+                    For Each member In sourceShape.Shapes
+                        CollectTargetBounds member, targets, targetCount
+                    Next member
+                    Exit Sub
+            End Select
+        End If
+    End If
+
+    sourceShape.GetBoundingBox x, y, width, height, False
+    If width <= 0# Or height <= 0# Then Exit Sub
+    If targetCount = UBound(targets) Then ReDim Preserve targets(1 To targetCount * 2)
+    targetCount = targetCount + 1
+    With targets(targetCount)
+        .LeftX = x
+        .RightX = x + width
+        .TopY = y + height
+        .BottomY = y
+    End With
 End Sub
 
 Private Function PlanCutSegments(ByRef segments() As CutSegment, ByRef targets() As TargetBounds, _

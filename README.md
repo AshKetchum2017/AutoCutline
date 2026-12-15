@@ -7,7 +7,7 @@ AutoCutline adalah macro VBA untuk CorelDRAW 2024 yang membuat garis potong hori
 ## Cara Pakai
 
 1. Buka `AutoCutlineMenu` dan aktifkan layer halaman biasa yang terlihat serta bisa diedit.
-2. Pilih setiap petak yang ingin diberi garis potong. Jika seluruh susunan dipilih sebagai satu group, macro hanya membaca bbox group tersebut. Untuk mendapatkan garis di antara petak, pilih petaknya sebagai objek terpisah.
+2. Pilih setiap petak atau pilih group **AutoCutline - Target** dari proses sebelumnya. Group biasa dihitung sebagai satu petak. Untuk membaca banyak petak di dalam group biasa, pilih anggota petaknya langsung. Group **AutoCutline - Cutline** dilewati saat membaca target.
 3. Isi **Offset** (`txbOffset`) dalam mm. Nilai awalnya **2 mm**; isi `0` untuk memakai tepi bbox tanpa perpanjangan. Nilai harus nonnegatif dan boleh memakai koma atau titik desimal, misalnya `2,5` atau `2.5`.
 4. Pilih mode dan klik **Process** (`cmdProcess`). Periksa curve yang dibuat pada layer aktif. **Close** (`cmdClose`) menutup form.
 
@@ -15,7 +15,7 @@ AutoCutline adalah macro VBA untuk CorelDRAW 2024 yang membuat garis potong hori
 
 | Mode | Kontrol | Hasil dan urutan |
 | --- | --- | --- |
-| **Die A** | `optDieA` | Mode awal. Membuat garis potong dan dua garis bantu hitam. Mendukung **Reverse** untuk jalur vertikal. |
+| **Die A** | `optDieA` | Mode awal. Membuat garis potong dan dua garis bantu. Mendukung **Reverse** untuk jalur vertikal. |
 | **HiDie** | `optHiDie` | Membuat garis potong tanpa garis bantu. Arah dan urutan segmen mengikuti aturan lintasan HiDie. |
 | **HiKiss** | `optHiKiss` | Membuat garis potong tanpa garis bantu. Dari belakang ke depan, garis horizontal diurutkan dari atas ke bawah, lalu garis vertikal dari kiri ke kanan. |
 
@@ -23,7 +23,7 @@ Pada **Die A** dan **HiKiss**, path horizontal berjalan dari kiri ke kanan dan p
 
 ### Garis Bantu Die A
 
-Die A membuat dua garis bantu hitam, masing-masing sepanjang **5 mm**, berdasarkan bbox gabungan selection:
+Die A membuat dua garis bantu, masing-masing sepanjang **5 mm**, berdasarkan bbox gabungan selection:
 
 | Garis bantu | Posisi |
 | --- | --- |
@@ -55,9 +55,11 @@ Sebagai contoh, grid rapat **6 kolom × 9 baris** dengan setiap petak dipilih te
 
 ## Hasil dan Undo
 
-Garis potong dibuat sebagai **curve terbuka** berwarna merah RGB `255, 0, 0` pada layer halaman aktif. Garis bantu Die A memakai hitam RGB `0, 0, 0`. Keduanya memakai outline solid **0,0762 mm**, ujung datar, tanpa fill dan tanpa arrowhead. Master layer, layer khusus, dan layer yang tersembunyi atau tidak dapat diedit tidak dipakai sebagai tujuan.
+Garis potong dan garis bantu Die A dibuat sebagai **curve terbuka** pada layer halaman aktif. Semuanya memakai outline **CMYK `0, 100, 100, 0`**, solid **0,0762 mm**, ujung datar, tanpa fill dan tanpa arrowhead. Master layer, layer khusus, dan layer yang tersembunyi atau tidak dapat diedit tidak dipakai sebagai tujuan.
 
-Process mempertahankan objek sumber dan memulihkan selection setelah berhasil. Semua garis dari satu Process berada dalam **satu langkah Undo**. Menjalankan Process lagi membuat set garis tambahan. Jika penulisan gagal, macro mencoba menghapus garis yang dibuat pada proses tersebut; jika pembersihan tidak lengkap, periksa layer aktif sebelum melanjutkan.
+Process membuat group **AutoCutline - Cutline** dengan urutan curve sesuai Z-order potong. Bila target merupakan satu blok objek tingkat atas yang berurutan pada layer yang sama, Process juga membuat group **AutoCutline - Target** di posisi tumpukan yang sama dan memilih group tersebut. Target yang diselingi objek lain, tersebar di beberapa layer, atau berada di dalam group mempertahankan struktur awal. Group Target buatan macro dapat dipilih kembali untuk membaca petak di dalamnya.
+
+Hasil dan pengelompokan satu Process berada dalam **satu langkah Undo**. Menjalankan Process lagi membuat set garis tambahan. Jika penulisan gagal, macro mencoba membatalkan perubahan proses tersebut. Periksa dokumen jika macro melaporkan pembersihan yang belum lengkap.
 
 ## Pemasangan dari Source
 

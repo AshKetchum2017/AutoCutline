@@ -26,3 +26,9 @@
 
 [HiDie - sambungan ujung vertikal]
 ~ Menata Z-order dan arah segmen vertikal pendek agar dapat dipotong sebelum atau sesudah garis panjang terdekat dalam arah yang sama.
+
+[Warna garis]
+~ Menyamakan outline seluruh garis hasil ke CMYK 0, 100, 100, 0, termasuk garis bantu Die A.
+
+[Group hasil dan target]
++ Membuat group Cutline terpisah dengan urutan potong yang sama. Target yang berurutan pada satu layer digrup di posisi tumpukan semula. Group Target buatan macro dapat dipilih kembali untuk membaca petaknya.
