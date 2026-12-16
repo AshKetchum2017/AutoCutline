@@ -3,8 +3,8 @@ Option Explicit
 Private Const JOIN_TOLERANCE_MM As Double = 0.001
 Private Const OUTLINE_WIDTH_MM As Double = 0.0762
 Private Const DIE_A_MARK_LENGTH_MM As Double = 5#
-Private Const DIE_A_MARK_GAP_MM As Double = 5#
-Private Const DIE_A_MARK_CLEARANCE_MM As Double = 3#
+Private Const DIE_A_MARK_GAP_MM As Double = 3#
+Private Const DIE_A_MARK_CLEARANCE_MM As Double = 1#
 Private Const DIE_A_HORIZONTAL_INSET_MM As Double = 20#
 Private Const DIE_A_VERTICAL_INSET_MM As Double = 10#
 Private Const HI_DIE_PATH_FRACTION As Double = 0.5
@@ -586,11 +586,11 @@ Private Sub ArrangeHiDiePaths(ByRef horizontal() As CutSegment, ByVal horizontal
 
         For sideChoice = 0 To 1
             fromRight = (preferredRight Xor (sideChoice = 1))
-            For verticalChoice = 0 To 3
+            For verticalChoice = 0 To 5
                 CopyHiDiePaths vertical, verticalCount, candidateV
                 OrderHiDieSweep candidateV, verticalCount, halfHeight, halfWidth, tolerance, fromRight, False, _
                                 endAllowance:=endAllowance, otherAttachment:=(verticalChoice Mod 2 = 1), _
-                                linkPerimeterGap:=(verticalChoice >= 2)
+                                linkPerimeterGap:=(verticalChoice >= 2), linkSplitEnds:=(verticalChoice >= 4)
                 MoveHiDieShortPaths candidateV, verticalCount, halfHeight, halfWidth, tolerance
                 With candidateH(horizontalCount)
                     entryTravel = HiDieJump(candidateV(1).Axis - .EndAt, candidateV(1).StartAt - .Axis)
@@ -690,7 +690,8 @@ Private Sub OrderHiDieSweep(ByRef segments() As CutSegment, ByVal count As Long,
                             Optional ByVal endAllowance As Double = -1#, _
                             Optional ByVal otherAttachment As Boolean = False, _
                             Optional ByVal linkPerimeterGap As Boolean = False, _
-                            Optional ByVal includeInsetEnds As Boolean = False)
+                            Optional ByVal includeInsetEnds As Boolean = False, _
+                            Optional ByVal linkSplitEnds As Boolean = False)
     Dim axes() As CutAxis, axisCount As Long, axisIndex As Long
     Dim first As Long, last As Long, firstAxis As Long, lastAxis As Long, axisStep As Long
     Dim attachments() As HiDieAttachment
@@ -733,6 +734,10 @@ Private Sub OrderHiDieSweep(ByRef segments() As CutSegment, ByVal count As Long,
         End If
     Next axisIndex
     If endAllowance >= 0# Then
+        If linkSplitEnds Then
+            AttachHiDieSplitEnds segments, axes, firstAxis, lastAxis, axisStep, _
+                                 halfSpan, halfAcross, endAllowance, tolerance, forward, attachments
+        End If
         AttachHiDieEnds segments, axes, firstAxis, lastAxis, axisStep, _
                          halfSpan, halfAcross, tolerance, endAllowance, forward, otherAttachment, attachments
         If includeInsetEnds Then
@@ -758,6 +763,107 @@ Private Sub OrderHiDieSweep(ByRef segments() As CutSegment, ByVal count As Long,
         segments(i) = ordered(i)
     Next i
 End Sub
+
+Private Sub AttachHiDieSplitEnds(ByRef segments() As CutSegment, ByRef axes() As CutAxis, _
+                                 ByVal firstAxis As Long, ByVal lastAxis As Long, ByVal axisStep As Long, _
+                                 ByVal halfSpan As Double, ByVal halfAcross As Double, ByVal allowance As Double, _
+                                 ByVal tolerance As Double, ByVal forward As Boolean, ByRef attachments() As HiDieAttachment)
+    Dim isLongRun() As Boolean, axisIndex As Long, neighbor As Long, opposite As Long, side As Long
+    Dim first As Long, last As Long, hostFirst As Long, hostLast As Long
+    Dim bestFirst As Long, bestLast As Long, distance As Double, bestDistance As Double
+    Dim linkStart As Boolean, linkEnd As Boolean, paired As Boolean, eligible As Boolean
+    Dim emptyAttachment As HiDieAttachment
+
+    ReDim isLongRun(1 To UBound(axes))
+    For axisIndex = firstAxis To lastAxis Step axisStep
+        isLongRun(axisIndex) = IsLongHiDieRun(segments, axes(axisIndex), halfSpan, tolerance)
+    Next axisIndex
+
+    For axisIndex = firstAxis + axisStep To lastAxis - axisStep Step axisStep
+        first = axes(axisIndex).FirstPath
+        last = axes(axisIndex).LastPath
+        If last - first <= 1 And Not isLongRun(axisIndex) And _
+           segments(first).EndAt - segments(first).StartAt <= halfSpan + tolerance And _
+           segments(last).EndAt - segments(last).StartAt <= halfSpan + tolerance And _
+           Not attachments(first).IsAttached And Not attachments(last).IsAttached Then
+            paired = (first <> last)
+            bestFirst = 0
+            bestLast = 0
+            For side = 1 To -1 Step -2
+                neighbor = axisIndex + side * axisStep
+                hostFirst = axes(neighbor).FirstPath
+                hostLast = axes(neighbor).LastPath
+                distance = Abs(segments(first).Axis - segments(hostFirst).Axis)
+                If isLongRun(neighbor) And (paired Or hostFirst <> hostLast) And _
+                   distance < halfAcross - tolerance And _
+                   PreferHiDieHost(bestFirst <> 0 Or bestLast <> 0, distance, bestDistance, tolerance, False) Then
+                    linkStart = MatchesHiDieRunEnd(segments(first), segments(hostFirst), attachments(hostFirst), _
+                                                    neighbor = firstAxis, forward, allowance, tolerance, True)
+                    linkEnd = MatchesHiDieRunEnd(segments(last), segments(hostLast), attachments(hostLast), _
+                                                  neighbor = firstAxis, forward, allowance, tolerance, False)
+                    If paired Then
+                        eligible = (linkStart And linkEnd)
+                    Else
+                        ' A single path can use a split run when it has a competing host on the same end.
+                        opposite = axisIndex - side * axisStep
+                        eligible = isLongRun(opposite) And _
+                                   Abs(segments(first).Axis - segments(axes(opposite).FirstPath).Axis) < halfAcross - tolerance
+                        If linkStart Then
+                            linkStart = eligible And _
+                                        MatchesHiDieRunEnd(segments(first), segments(axes(opposite).FirstPath), emptyAttachment, _
+                                                           opposite = firstAxis, forward, allowance, tolerance, True)
+                        End If
+                        If linkEnd Then
+                            linkEnd = eligible And _
+                                      MatchesHiDieRunEnd(segments(last), segments(axes(opposite).LastPath), emptyAttachment, _
+                                                         opposite = firstAxis, forward, allowance, tolerance, False)
+                        End If
+                        If linkStart Then linkEnd = False
+                        eligible = (linkStart Or linkEnd)
+                    End If
+                    If eligible Then
+                        bestDistance = distance
+                        bestFirst = 0
+                        bestLast = 0
+                        If linkStart Then bestFirst = hostFirst
+                        If linkEnd Then bestLast = hostLast
+                    End If
+                End If
+            Next side
+            If bestFirst <> 0 Then
+                attachments(bestFirst).AtStart = first
+                attachments(first).IsAttached = True
+            End If
+            If bestLast <> 0 Then
+                attachments(bestLast).AtEnd = last
+                attachments(last).IsAttached = True
+            End If
+        End If
+    Next axisIndex
+End Sub
+
+Private Function MatchesHiDieRunEnd(ByRef candidate As CutSegment, ByRef host As CutSegment, _
+                                     ByRef attachment As HiDieAttachment, ByVal firstAxis As Boolean, _
+                                     ByVal forward As Boolean, ByVal allowance As Double, ByVal tolerance As Double, _
+                                     ByVal lowEnd As Boolean) As Boolean
+    Dim atStart As Boolean
+
+    If MatchHiDieEnd(candidate, host, attachment, firstAxis, forward, allowance, tolerance, False, atStart) Then
+        MatchesHiDieRunEnd = (atStart = lowEnd)
+    End If
+End Function
+
+Private Function IsLongHiDieRun(ByRef segments() As CutSegment, ByRef axis As CutAxis, _
+                                 ByVal halfSpan As Double, ByVal tolerance As Double) As Boolean
+    Dim i As Long, cutLength As Double
+
+    For i = axis.FirstPath To axis.LastPath - 1
+        If Not IsCloseHiDieGap(segments, i, halfSpan, tolerance) Then Exit Function
+        cutLength = cutLength + segments(i).EndAt - segments(i).StartAt
+    Next i
+    cutLength = cutLength + segments(axis.LastPath).EndAt - segments(axis.LastPath).StartAt
+    IsLongHiDieRun = (cutLength > halfSpan + tolerance)
+End Function
 
 Private Sub AttachHiDiePerimeterGap(ByRef segments() As CutSegment, ByRef perimeter As CutAxis, _
                                     ByRef nearAxis As CutAxis, ByRef farAxis As CutAxis, _

@@ -54,3 +54,15 @@
 
 [HiDie - urutan pada susunan bertingkat]
 ~ HiDie dapat menyisipkan dua segmen vertikal pendek pada celah tepi awal. Segmen pendek juga dapat dipotong sesudah dua bagian kolom berikutnya jika perpindahan menjadi lebih pendek.
+
+[HiDie - sambungan horizontal]
+~ HiDie menilai sambungan segmen pendek ke baris atas dan bawah berdasarkan total perpindahan. Sisipan pada celah tepi dan pemindahan setelah dua potongan searah juga berlaku pada sweep horizontal.
+
+------------------------------------------------------------------------------------------------------------------------------------------------------
+2026-12-16
+
+[Die A - jarak garis bantu]
+~ Mendekatkan kedua garis bantu 2 mm ke bbox. Jarak minimum dari ujung perpanjangan offset menjadi 1 mm.
+
+[HiDie - sambungan ujung kolom terputus]
+~ Memperbaiki urutan potong HiDie saat segmen pendek berbagi ujung dengan kolom terputus atau mengapit satu kolom panjang.
