@@ -69,3 +69,6 @@
 
 [Seleksi dan penutupan form]
 ~ Process memilih group Cutline dan menutup form otomatis setelah berhasil, termasuk ketika group yang cocok dipakai ulang.
+
+[Pemulihan setelah Process gagal]
+~ Melaporkan kegagalan pemulihan seleksi pada seluruh jalur rollback sambil mempertahankan pesan error awal.

@@ -187,12 +187,11 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
 WriteFailed:
     errorNumber = Err.Number
     errorDescription = Err.Description
+    Resume RecoverWrite
+
+RecoverWrite:
     On Error Resume Next
-    If selectingExistingCutline Then
-        Err.Clear
-        selectedShapes.CreateSelection
-        If Err.Number <> 0 Then cleanupFailed = True
-    ElseIf sourceGroupingStarted Then
+    If sourceGroupingStarted Then
         Err.Clear
         doc.EndCommandGroup
         If Err.Number = 0 Then doc.Undo 1
@@ -202,8 +201,7 @@ WriteFailed:
             targetLayer.Activate
             If Err.Number <> 0 Then cleanupFailed = True
         End If
-        selectedShapes.CreateSelection
-    Else
+    ElseIf Not selectingExistingCutline Then
         Err.Clear
         If cutlineGroup Is Nothing Then
             For i = createdCount To 1 Step -1
@@ -215,8 +213,15 @@ WriteFailed:
             cutlineGroup.Delete
             If Err.Number <> 0 Then cleanupFailed = True
         End If
-        selectedShapes.CreateSelection
+    End If
+
+    Err.Clear
+    selectedShapes.CreateSelection
+    If Err.Number <> 0 Then cleanupFailed = True
+    If Not selectingExistingCutline And Not sourceGroupingStarted Then
+        Err.Clear
         doc.EndCommandGroup
+        If Err.Number <> 0 Then cleanupFailed = True
     End If
     On Error GoTo 0
     If cleanupFailed Then
