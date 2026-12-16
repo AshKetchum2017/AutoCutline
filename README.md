@@ -48,7 +48,7 @@ HiDie memeriksa agar setiap segmen masuk tepat satu kali sebelum menulis hasil. 
 
 - **Batas petak** memakai bbox sejajar sumbu halaman tanpa ketebalan outline. Kurva bebas, objek berotasi, dan group artwork tetap dibaca sebagai bbox; macro tidak mengikuti kontur aslinya. Bbox tanpa luas dilewati.
 - **Tepi bersama** digabung dengan toleransi **0,001 mm**. Bbox yang berdampingan atau berimpit dalam toleransi boleh diproses. Jika bbox berbeda saling menutupi pada kedua sumbu di luar toleransi, Process ditolak meski kontur artwork terlihat terpisah.
-- **Offset** memperpanjang kedua ujung sepanjang arah garis. Pada sambungan T, perpanjangan berhenti di batas bbox petak terpilih terdekat jika jalurnya akan masuk ke dalam petak itu. Perpanjangan yang bergerak di ruang bebas atau sepanjang sisi bbox tetap tersedia. Segmen segaris yang menyentuh atau bertumpuk setelah perpanjangan dapat bergabung.
+- **Offset** memperpanjang kedua ujung sepanjang arah garis. Pada sambungan T, perpanjangan berhenti di batas bbox petak terpilih terdekat jika jalurnya akan masuk ke dalam petak itu. Perpanjangan yang bergerak di ruang bebas atau sepanjang sisi bbox tetap tersedia. Segmen segaris yang menyentuh atau bertumpuk dapat bergabung setelah perpanjangan. Untuk dua ujung yang mencapai panjang offset penuh, selisih pembulatan hingga **0,000001 mm** juga dianggap menyentuh.
 
 Pembatasan offset memakai bbox petak terpilih. Artwork di luar selection tidak dianggap sebagai penghalang.
 

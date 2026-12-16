@@ -2,14 +2,14 @@
 
 Prioritas awal berasal dari review planner dan pemeriksaan produksi pada 16 Desember 2026. Tiap tahap dapat divalidasi tersendiri. Rincian pengujian dan konfirmasi pengguna dicatat pada bagian AutoCutline di `Development.log` workspace.
 
-Tahap 1–3 sudah diterapkan dan lulus pengujian pada dokumen CorelDRAW melalui adaptor COM. Cakupannya meliputi fixture HiDie enam petak, penolakan Cutline bertingkat, serta pembuatan dan reuse cutline draf. Tahap 4 berada di backlog.
+Tahap 1–4 sudah diterapkan dan lulus pengujian pada dokumen CorelDRAW melalui adaptor COM.
 
 | Tahap | Masalah | Rencana dan kriteria penerimaan |
 | --- | --- | --- |
 | **1. Sisipan HiDie pada kolom terputus** | `AttachHiDieSplitEnds` dapat memindahkan kedua segmen kolom yang celahnya sudah ditempati sisipan. Akibatnya `OrderHiDieSweep` melewati kolom dan sisipan yang harus ditulis. | Pertahankan kolom tersebut pada lintasan sweep jika `GapPath` terisi. Pada fixture enam petak, Process harus menulis seluruh 24 curve tanpa error 5610. Arah dan urutan pada fixture HiDie yang sudah disetujui harus tetap cocok. |
 | **2. Proteksi cutline yang berada di dalam group lain** | Cutline bertanda yang dibungkus bersama artwork dapat terlewat jika hanya group tingkat atas yang diperiksa. | Telusuri group bertanda secara rekursif. Hasil bertingkat yang cocok, berkonflik dengan kunci target, atau bertumpuk menghentikan Process. Uji reuse group tingkat atas dan group artwork biasa sebagai kontrol. |
 | **3. Kebijakan layer non-printable** | Pembuatan cutline draf diizinkan pada layer non-printable, tetapi pemeriksaan status cetak pada reuse membuat hasilnya sulit dipakai ulang. | Izinkan pembuatan dan reuse draf pada layer non-printable yang terlihat dan dapat diedit. Hentikan reuse jika group atau layer tersembunyi atau terkunci. Uji reuse saat layer hasil lama berbeda dari layer aktif. |
-| **4. Merge setelah offset pada titik yang seharusnya bertemu** | Toleransi nol dapat memisahkan segmen ketika operasi `Double` meninggalkan selisih sangat kecil. Kasusnya direproduksi dalam unit inci. | Uji epsilon kecil pada merge akhir, dengan kandidat `tolerance * 0.001`. Pada offset 2 mm dan gutter 4 mm, segmen yang bertemu harus menyatu. Celah nyata 0,0005 mm dan ujung yang berhenti karena clipping harus tetap terpisah. Uji kedua arah sumbu dan unit mm serta inci. |
+| **4. Merge setelah offset pada titik yang seharusnya bertemu** | Toleransi nol dapat memisahkan segmen ketika operasi `Double` meninggalkan selisih sangat kecil. Kasusnya direproduksi dalam unit inci. | Gunakan toleransi pembulatan 0,000001 mm untuk dua ujung segaris yang mencapai panjang offset penuh. Pada Offset 2 mm dan gutter 4 mm segmen menyatu. Celah nyata 0,0005 mm dan celah akibat clipping tetap terpisah. |
 
 ## Regresi tahap 1
 
@@ -33,6 +33,16 @@ Hasil yang diharapkan adalah **12 curve horizontal dan 12 curve vertikal**. Segm
 3. Tambahkan petak `D` di samping `C`. Pilih petak `B`, `C`, dan `D` dari susunan yang sama tanpa memilih group pembungkus. Process harus menolak tumpang tindih sebagian jalur. Ulangi dengan satu tingkat pembungkus tambahan dan pembungkus tersembunyi. Periksa bahwa seleksi target, isi pembungkus, dan jumlah group Cutline tetap sama saat Process ditolak.
 
 Pencarian tahap 2 mencakup hierarki group biasa. Dukungan untuk Cutline bertanda di dalam PowerClip sengaja dilewati karena skenario ini hampir tidak mungkin muncul dalam alur kerja AutoCutline.
+
+## Regresi tahap 4
+
+Gunakan dua petak 10 × 10 mm dengan **Offset 2 mm**. Ulangi fixture dengan susunan menyamping dan bertumpuk, masing-masing dalam dokumen mm dan inci.
+
+- Pada gutter **4 mm**, dua pasang ujung segaris bertemu. Hasil terdiri dari **6 curve**.
+- Pada gutter **4,0005 mm**, kedua celah tersisa **0,0005 mm**. Hasil terdiri dari **8 curve**.
+- Pada gutter **4 mm** dengan bbox ketiga selebar **0,5 mm** yang melintang di tengah gutter, ujung yang mengenai bbox penghalang berhenti pada kedua batasnya.
+
+Jalankan Process ulang pada dua fixture pertama untuk memastikan group yang cocok dipakai ulang.
 
 ## Evaluasi lanjutan
 

@@ -1,6 +1,7 @@
 Option Explicit
 
 Private Const JOIN_TOLERANCE_MM As Double = 0.001
+Private Const OFFSET_ROUNDING_TOLERANCE_FACTOR As Double = 0.001
 Private Const OUTLINE_WIDTH_MM As Double = 0.0762
 Private Const DIE_A_MARK_LENGTH_MM As Double = 5#
 Private Const DIE_A_MARK_GAP_MM As Double = 3#
@@ -19,6 +20,8 @@ Private Type CutSegment
     Axis As Double
     StartAt As Double
     EndAt As Double
+    StartClipped As Boolean
+    EndClipped As Boolean
 End Type
 
 Private Type TargetBounds
@@ -1275,8 +1278,7 @@ Private Function PlanCutSegments(ByRef segments() As CutSegment, ByRef targets()
         For i = 1 To count
             ExtendCutSegment segments(i), targets, targetCount, offset, tolerance, isHorizontal
         Next i
-        ' Rejoin offsets that meet, without closing a gap left by clipping.
-        count = MergeSegments(segments, count, 0#)
+        count = MergeSegments(segments, count, 0#, tolerance * OFFSET_ROUNDING_TOLERANCE_FACTOR)
     End If
     PlanCutSegments = count
 End Function
@@ -1311,10 +1313,12 @@ Private Sub ExtendCutSegment(ByRef segment As CutSegment, ByRef targets() As Tar
             If alongNear < segment.StartAt And alongFar > startAt Then
                 startAt = alongFar
                 If startAt > segment.StartAt Then startAt = segment.StartAt
+                segment.StartClipped = True
             End If
             If alongFar > segment.EndAt And alongNear < endAt Then
                 endAt = alongNear
                 If endAt < segment.EndAt Then endAt = segment.EndAt
+                segment.EndClipped = True
             End If
         End If
     Next i
@@ -1327,12 +1331,15 @@ Private Sub SetSegment(ByRef segment As CutSegment, ByVal axis As Double, _
     segment.Axis = axis
     segment.StartAt = startAt
     segment.EndAt = endAt
+    segment.StartClipped = False
+    segment.EndClipped = False
 End Sub
 
 Private Function MergeSegments(ByRef segments() As CutSegment, ByVal count As Long, _
-                               ByVal tolerance As Double) As Long
+                               ByVal tolerance As Double, Optional ByVal roundingTolerance As Double = 0#) As Long
     Dim first As Long, last As Long, i As Long
-    Dim axis As Double, startAt As Double, endAt As Double
+    Dim axis As Double, startAt As Double, endAt As Double, maxGap As Double
+    Dim endClipped As Boolean
     Dim mergedCount As Long
 
     SortSegments segments, 1, count, True
@@ -1349,14 +1356,22 @@ Private Function MergeSegments(ByRef segments() As CutSegment, ByVal count As Lo
 
         startAt = segments(first).StartAt
         endAt = segments(first).EndAt
+        endClipped = segments(first).EndClipped
         For i = first + 1 To last
-            If segments(i).StartAt - endAt > tolerance Then
+            ' Rounding tolerance is for extended endpoints, without spanning a clipped gap.
+            maxGap = tolerance
+            If Not endClipped And Not segments(i).StartClipped Then maxGap = maxGap + roundingTolerance
+            If segments(i).StartAt - endAt > maxGap Then
                 mergedCount = mergedCount + 1
                 SetSegment segments(mergedCount), axis, startAt, endAt
                 startAt = segments(i).StartAt
                 endAt = segments(i).EndAt
+                endClipped = segments(i).EndClipped
             ElseIf segments(i).EndAt > endAt Then
                 endAt = segments(i).EndAt
+                endClipped = segments(i).EndClipped
+            ElseIf segments(i).EndAt = endAt Then
+                endClipped = endClipped Or segments(i).EndClipped
             End If
         Next i
         mergedCount = mergedCount + 1
