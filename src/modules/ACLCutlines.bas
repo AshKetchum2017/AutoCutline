@@ -305,9 +305,9 @@ Private Function FindReusableCutline(ByVal page As Page, ByVal targetKey As Stri
                 Err.Raise vbObjectError + 5616, , _
                           "Cutline yang sesuai tersembunyi. Tampilkan group dan layer-nya sebelum Process ulang."
             End If
-            If Not group.Layer.Printable Then
+            If Not group.Layer.Editable Or group.Locked Then
                 Err.Raise vbObjectError + 5617, , _
-                          "Cutline yang sesuai berada pada layer yang tidak dapat dicetak. Aktifkan cetak pada layer sebelum Process ulang."
+                          "Cutline yang sesuai terkunci. Buka kunci group dan layer-nya sebelum Process ulang."
             End If
             If Not reusableCutline Is Nothing Then
                 Err.Raise vbObjectError + 5614, , "Halaman ini sudah memiliki lebih dari satu group Cutline yang sama."

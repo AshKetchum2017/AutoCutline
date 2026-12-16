@@ -78,3 +78,6 @@
 
 [Proteksi cutline bertingkat]
 ~ Process memeriksa group Cutline bertanda di dalam group lain untuk mencegah potong ganda. Group bertingkat yang cocok meminta pemeriksaan group pembungkus sebelum Process ulang.
+
+[Layer cutline draf]
+~ Mengizinkan reuse cutline pada layer non-printable yang terlihat dan dapat diedit. Group atau layer yang tersembunyi atau terkunci menghentikan reuse.

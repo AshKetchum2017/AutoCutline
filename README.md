@@ -6,7 +6,7 @@ AutoCutline adalah macro VBA untuk CorelDRAW 2024 yang membuat garis potong hori
 
 ## Cara Pakai
 
-1. Buka `AutoCutlineMenu`. Aktifkan layer halaman biasa yang terlihat dan dapat diedit sebagai tujuan garis potong. Pastikan layer itu juga bisa dicetak jika hasilnya akan masuk alur produksi.
+1. Buka `AutoCutlineMenu`. Aktifkan layer halaman biasa yang terlihat dan dapat diedit sebagai tujuan garis potong. Layer non-printable juga dapat dipakai untuk draf.
 2. Pilih petak yang ingin diproses. Satu objek atau group artwork biasa dihitung sebagai **satu petak**. Untuk menghasilkan garis di antara petak dalam satu group biasa, pilih anggota petaknya secara langsung. Macro membaca petak di dalam group **AutoCutline - Target** dan melewati group **AutoCutline - Cutline**.
 3. Isi **Offset** (`txbOffset`) dalam mm. Nilai awal **2 mm**; `0` berarti tanpa perpanjangan. Nilai harus nonnegatif. Gunakan koma atau titik untuk desimal, misalnya `2,5` atau `2.5`.
 4. Pilih mode dan klik **Process** (`cmdProcess`). Setelah berhasil, form menutup dan group Cutline terpilih untuk diperiksa. **Close** (`cmdClose`) menutup form secara manual.
@@ -58,13 +58,13 @@ Garis potong dan garis bantu Die A adalah **curve terbuka** pada group **AutoCut
 
 Macro membuat **AutoCutline - Target** bila sedikitnya dua objek tingkat atas yang tidak terkunci membentuk satu blok berurutan di tumpukan layer sumber yang sama, pada halaman tujuan. Layer sumber harus terlihat dan dapat diedit. Group menempati posisi blok asal, termasuk bila layer sumber berbeda dari layer Cutline. Macro mengembalikan layer aktif setelah grouping. Jika syarat tidak terpenuhi, struktur target dipertahankan; memilih group Target bersama petak tambahan juga tidak membungkusnya lagi. Peran Target/Cutline dikenali dari properti objek, sehingga nama tampilan group dapat diganti.
 
-Sebelum menggambar, Process memeriksa group Cutline bertanda pada halaman aktif, termasuk yang berada di dalam group lain.
+Sebelum menggambar, Process memeriksa group Cutline bertanda pada halaman aktif, termasuk di dalam group biasa. Cutline di dalam PowerClip berada di luar cakupan pemeriksaan ini.
 
 | Kondisi | Perilaku Process |
 | --- | --- |
-| Satu group tingkat atas cocok, terlihat, dan layer-nya bisa dicetak | Memakai group tersebut tanpa membuat garis tambahan. Kecocokan mencakup jumlah, bentuk, titik awal/akhir, Z-order, fill, dan outline. |
+| Satu group tingkat atas cocok, terlihat, dan dapat diedit | Memakai group tersebut, termasuk pada layer non-printable. Kecocokan mencakup jumlah, bentuk, titik awal/akhir, Z-order, fill, dan outline. |
 | Group cocok berada di dalam group lain | Berhenti. Periksa group pembungkus sebelum Process ulang. |
-| Group cocok tersembunyi, layer tidak dapat dicetak, atau terdapat lebih dari satu group yang cocok | Berhenti. Periksa visibilitas, status cetak layer, atau duplikasi hasil. |
+| Group atau layer yang cocok tersembunyi atau terkunci, atau terdapat lebih dari satu group yang cocok | Berhenti. Periksa visibilitas, kunci group dan layer, atau duplikasi hasil. |
 | Himpunan petak yang sama punya group bertanda dengan hasil berbeda | Berhenti. Periksa group yang terkait, misalnya setelah mengubah Offset, mode, atau curve hasil. Hubungan memakai `StaticID` petak; urutan klik tidak mengubah kuncinya. |
 | Rencana garis bertumpuk segaris dengan group Cutline lain di luar toleransi **0,001 mm** | Berhenti, termasuk bila kedua pilihan hanya berbagi sebagian jalur. Pemeriksaan mencakup garis lurus horizontal/vertikal pada group bertanda, termasuk yang tersembunyi atau non-printable. Persilangan atau sambungan T yang bertemu di satu titik tetap boleh. |
 
