@@ -62,6 +62,7 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     Dim i As Long, createdCount As Long
     Dim operation As String, errorNumber As Long, errorDescription As String
     Dim cleanupFailed As Boolean, sourceGroupingStarted As Boolean, restoreActiveLayer As Boolean
+    Dim selectingExistingCutline As Boolean
     Dim targetKey As String
 
     If offsetMm < 0# Then
@@ -108,9 +109,14 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     End If
     outlineWidth = OUTLINE_WIDTH_MM * unitPerMm
     targetKey = CutlineTargetKey(targets, targetCount)
-    If HasReusableCutline(doc.ActivePage, targetKey, horizontal, horizontalCount, vertical, verticalCount, _
-                          firstSegment, outputCount, outlineWidth, tolerance) Then
-        doc.ClearSelection
+    Set cutlineGroup = FindReusableCutline(doc.ActivePage, targetKey, horizontal, horizontalCount, vertical, verticalCount, _
+                                           firstSegment, outputCount, outlineWidth, tolerance)
+    If Not cutlineGroup Is Nothing Then
+        operation = "Memilih group Cutline yang sudah ada"
+        selectingExistingCutline = True
+        On Error GoTo WriteFailed
+        SelectCutlineGroup doc, cutlineGroup
+        On Error GoTo 0
         MsgBox "Cutline yang sesuai sudah ada pada halaman aktif.", vbInformation, "AutoCutline"
         Exit Sub
     End If
@@ -172,8 +178,8 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
         End If
     End If
 
-    operation = "Mengosongkan seleksi"
-    doc.ClearSelection
+    operation = "Memilih group Cutline"
+    SelectCutlineGroup doc, cutlineGroup
     operation = "Menutup grup Undo"
     doc.EndCommandGroup
     Exit Sub
@@ -182,7 +188,11 @@ WriteFailed:
     errorNumber = Err.Number
     errorDescription = Err.Description
     On Error Resume Next
-    If sourceGroupingStarted Then
+    If selectingExistingCutline Then
+        Err.Clear
+        selectedShapes.CreateSelection
+        If Err.Number <> 0 Then cleanupFailed = True
+    ElseIf sourceGroupingStarted Then
         Err.Clear
         doc.EndCommandGroup
         If Err.Number = 0 Then doc.Undo 1
@@ -214,6 +224,17 @@ WriteFailed:
     End If
     Err.Raise errorNumber, "ACLCutlines", _
               operation & " gagal (0x" & Hex$(errorNumber) & "). " & errorDescription
+End Sub
+
+Private Sub SelectCutlineGroup(ByVal doc As Document, ByVal cutlineGroup As Shape)
+    Dim selected As ShapeRange
+
+    cutlineGroup.CreateSelection
+    Set selected = doc.SelectionRange
+    If selected.Count = 1 Then
+        If selected(1).StaticID = cutlineGroup.StaticID Then Exit Sub
+    End If
+    Err.Raise vbObjectError + 5619, , "Group Cutline tidak terpilih. Periksa status kunci group dan layer-nya."
 End Sub
 
 Private Sub ValidateTargetOverlap(ByRef targets() As TargetBounds, ByVal count As Long, ByVal tolerance As Double)
@@ -257,12 +278,12 @@ Private Function CutlineTargetKey(ByRef targets() As TargetBounds, ByVal count A
     CutlineTargetKey = Join(parts, ":")
 End Function
 
-Private Function HasReusableCutline(ByVal page As Page, ByVal targetKey As String, _
-                                     ByRef horizontal() As CutSegment, ByVal horizontalCount As Long, _
-                                     ByRef vertical() As CutSegment, ByVal verticalCount As Long, _
-                                     ByVal firstSegment As Long, ByVal outputCount As Long, _
-                                     ByVal outlineWidth As Double, ByVal tolerance As Double) As Boolean
-    Dim group As Shape
+Private Function FindReusableCutline(ByVal page As Page, ByVal targetKey As String, _
+                                      ByRef horizontal() As CutSegment, ByVal horizontalCount As Long, _
+                                      ByRef vertical() As CutSegment, ByVal verticalCount As Long, _
+                                      ByVal firstSegment As Long, ByVal outputCount As Long, _
+                                      ByVal outlineWidth As Double, ByVal tolerance As Double) As Shape
+    Dim group As Shape, reusableCutline As Shape
     Dim horizontalByAxis() As CutSegment, verticalByAxis() As CutSegment
     Dim overlapIndexReady As Boolean
 
@@ -278,10 +299,10 @@ Private Function HasReusableCutline(ByVal page As Page, ByVal targetKey As Strin
                     Err.Raise vbObjectError + 5617, , _
                               "Cutline yang sesuai berada pada layer yang tidak dapat dicetak. Aktifkan cetak pada layer sebelum Process ulang."
                 End If
-                If HasReusableCutline Then
+                If Not reusableCutline Is Nothing Then
                     Err.Raise vbObjectError + 5614, , "Halaman ini sudah memiliki lebih dari satu group Cutline yang sama."
                 End If
-                HasReusableCutline = True
+                Set reusableCutline = group
             Else
                 If group.Properties.Exists(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX) Then
                     If CStr(group.Properties.Item(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX)) = targetKey Then
@@ -301,6 +322,7 @@ Private Function HasReusableCutline(ByVal page As Page, ByVal targetKey As Strin
             End If
         End If
     Next group
+    Set FindReusableCutline = reusableCutline
 End Function
 
 Private Sub CopyCutlinesByAxis(ByRef planned() As CutSegment, ByVal first As Long, ByVal last As Long, _

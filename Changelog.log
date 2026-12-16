@@ -66,3 +66,6 @@
 
 [HiDie - sambungan ujung kolom terputus]
 ~ Memperbaiki urutan potong HiDie saat segmen pendek berbagi ujung dengan kolom terputus atau mengapit satu kolom panjang.
+
+[Seleksi dan penutupan form]
+~ Process memilih group Cutline dan menutup form otomatis setelah berhasil, termasuk ketika group yang cocok dipakai ulang.

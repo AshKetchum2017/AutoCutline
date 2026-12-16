@@ -1,103 +1,103 @@
 # AutoCutline
 
-AutoCutline adalah macro VBA untuk CorelDRAW 2024 yang membuat garis potong horizontal dan vertikal dari sisi **bounding box (bbox)** petak yang dipilih. Saat beberapa petak berbagi tepi, AutoCutline menggabungkan garis yang segaris dan tersambung agar tepi bersama cukup diwakili satu garis.
+AutoCutline adalah macro VBA untuk CorelDRAW 2024 yang membuat garis potong horizontal dan vertikal dari tepi **bounding box** (bbox) petak terpilih. Tepi yang segaris dan tersambung digabung, sehingga sisi bersama pada susunan petak cukup dipotong sekali.
 
-> **Status: belum selesai, masih dalam tahap pengembangan dan uji coba.** Die A, HiDie, dan HiKiss tersedia untuk dicoba. Periksa hasil pada salinan dokumen, terutama sambungan T serta urutan dan arah path HiDie, sebelum memakai hasilnya untuk produksi.
+> **Status: belum selesai, masih dalam tahap pengembangan dan uji coba.** Die A, HiDie, dan HiKiss tersedia untuk dicoba. Gunakan salinan dokumen untuk memeriksa hasil, terutama sambungan T serta arah dan urutan potong HiDie pada susunan tidak rata.
 
 ## Cara Pakai
 
-1. Buka `AutoCutlineMenu` dan aktifkan layer halaman biasa yang terlihat serta bisa diedit.
-2. Pilih setiap petak atau pilih group **AutoCutline - Target** dari proses sebelumnya. Group biasa dihitung sebagai satu petak. Untuk membaca banyak petak di dalam group biasa, pilih anggota petaknya langsung. Group **AutoCutline - Cutline** dilewati saat membaca target.
-3. Isi **Offset** (`txbOffset`) dalam mm. Nilai awalnya **2 mm**; isi `0` untuk memakai tepi bbox tanpa perpanjangan. Nilai harus nonnegatif dan boleh memakai koma atau titik desimal, misalnya `2,5` atau `2.5`.
-4. Pilih mode dan klik **Process** (`cmdProcess`). Periksa curve yang dibuat pada layer aktif. **Close** (`cmdClose`) menutup form.
+1. Buka `AutoCutlineMenu`. Aktifkan layer halaman biasa yang terlihat dan dapat diedit sebagai tujuan garis potong. Pastikan layer itu juga bisa dicetak jika hasilnya akan masuk alur produksi.
+2. Pilih petak yang ingin diproses. Satu objek atau group artwork biasa dihitung sebagai **satu petak**. Untuk menghasilkan garis di antara petak dalam satu group biasa, pilih anggota petaknya secara langsung. Macro membaca petak di dalam group **AutoCutline - Target** dan melewati group **AutoCutline - Cutline**.
+3. Isi **Offset** (`txbOffset`) dalam mm. Nilai awal **2 mm**; `0` berarti tanpa perpanjangan. Nilai harus nonnegatif. Gunakan koma atau titik untuk desimal, misalnya `2,5` atau `2.5`.
+4. Pilih mode dan klik **Process** (`cmdProcess`). Setelah berhasil, form menutup dan group Cutline terpilih untuk diperiksa. **Close** (`cmdClose`) menutup form secara manual.
+
+Contoh: **grid rapat 6 kolom × 9 baris**, dengan tiap petak dipilih terpisah, menghasilkan **17 garis potong**: 10 horizontal dan 7 vertikal. Die A memakai susunan garis yang sama dan menambahkan dua garis bantu.
 
 ## Mode Pemotongan
 
-| Mode | Kontrol | Hasil dan urutan |
+| Mode | Kontrol | Perilaku |
 | --- | --- | --- |
-| **Die A** | `optDieA` | Mode awal. Membuat garis potong dan dua garis bantu. Mendukung **Reverse** untuk jalur vertikal. |
-| **HiDie** | `optHiDie` | Membuat garis potong tanpa garis bantu. Arah dan urutan segmen mengikuti aturan lintasan HiDie. |
-| **HiKiss** | `optHiKiss` | Membuat garis potong tanpa garis bantu. Dari belakang ke depan, garis horizontal diurutkan dari atas ke bawah, lalu garis vertikal dari kiri ke kanan. |
+| **Die A** | `optDieA` | Mode awal. Membuat garis potong dan dua garis bantu; **Reverse** tersedia. |
+| **HiDie** | `optHiDie` | Membuat garis potong tanpa garis bantu; arah dan Z-order mengikuti lintasan HiDie. |
+| **HiKiss** | `optHiKiss` | Membuat garis potong tanpa garis bantu dengan urutan dasar. |
 
-Pada **Die A** dan **HiKiss**, path horizontal berjalan dari kiri ke kanan dan path vertikal dari atas ke bawah. **Reverse** (`chkReverse`) hanya berlaku pada Die A: arah path vertikal menjadi dari bawah ke atas, dan segmen dalam kolom yang sama diurutkan dari bawah ke atas dalam Z-order belakang ke depan. Urutan antarkolom serta arah horizontal tetap.
+Pada Die A dan HiKiss, urutan dasar dari belakang ke depan adalah **horizontal dari atas ke bawah, lalu vertikal dari kiri ke kanan**. Path horizontal bergerak ke kanan dan path vertikal ke bawah. **Reverse** (`chkReverse`) hanya berlaku pada Die A: path vertikal bergerak ke atas dan urutan segmen dalam tiap kolom dibalik. Urutan antarkolom dan arah horizontal tetap.
 
 ### Garis Bantu Die A
 
-Die A membuat dua garis bantu, masing-masing sepanjang **5 mm**, berdasarkan bbox gabungan selection:
+Kedua garis bantu panjangnya **5 mm** dan memakai bbox gabungan seluruh petak sebagai acuan:
 
-| Garis bantu | Posisi |
+| Garis bantu | Posisi dan arah |
 | --- | --- |
-| Horizontal | Di atas susunan, mulai **20 mm dari kiri**. |
-| Vertikal | Di kiri susunan, mulai **10 mm dari atas**. Dengan **Reverse**, mulai **10 mm dari bawah** dan mengarah ke atas. |
+| Horizontal | Di atas susunan, mulai **20 mm dari sisi kiri**, mengarah ke kanan. |
+| Vertikal | Di kiri susunan, mulai **10 mm dari sisi atas**, mengarah ke bawah. Dengan **Reverse**, mulai **10 mm dari sisi bawah**, mengarah ke atas. |
 
-Jika panjang sisi tidak cukup untuk inset dan garis 5 mm, garis bantu dipusatkan sepanjang sisi tersebut. Jarak garis bantu dari bbox adalah nilai terbesar antara **3 mm** dan **Offset + 1 mm**. Dalam Z-order, tiap garis bantu berada di belakang kelompok garis potong yang searah dengannya.
+Jika inset dan garis 5 mm tidak muat sepanjang sisi, garis bantu dipusatkan pada sisi itu. Jarak tegak lurus dari bbox adalah **maksimum dari 3 mm dan (Offset + 1 mm)**: Offset 2 mm memberi jarak 3 mm; Offset 4 mm memberi jarak 5 mm. Tiap garis bantu berada di belakang garis potong yang searah dengannya.
 
-### Arah Path HiDie
+### Lintasan HiDie
 
-HiDie memakai geometri garis potong yang sama dengan HiKiss. Bedanya ada pada arah path dan urutan curve dalam Z-order:
+HiDie memakai geometri potong yang sama dengan HiKiss. Macro menata ulang curve dan arah path untuk mengurangi jarak perpindahan antargaris:
 
-1. Lintasan horizontal dimulai dari baris paling atas dengan arah kiri ke kanan. Segmen yang segaris dapat diteruskan searah jika celahnya kurang dari separuh lebar bbox gabungan untuk horizontal atau separuh tingginya untuk vertikal.
-2. Segmen tunggal dari sumbu tetangga dapat disisipkan jika seluruh segmen muat di celah dan jarak antarsumbunya kurang dari separuh bentang pada arah melintang. Segmen di sumbu terluar tetap pada urutan lintasannya. Jika kedua tetangga sama dekat, HiDie mendahulukan sumbu berikutnya menurut arah sweep. Pada awal sweep horizontal maupun vertikal, dua segmen pendek yang mengikuti undakan tepi dapat disisipkan searah di antara dua bagian garis terluar jika rute lebih pendek. Setiap sisipan tetap berupa curve terpisah.
-3. Arah lintasan berikutnya berbalik jika total panjang curve yang dilalui melebihi **50% lebar bbox gabungan** untuk horizontal atau **50% tinggi bbox gabungan** untuk vertikal, dengan toleransi numerik **0,001 mm**. Panjang perpindahan di celah tidak dihitung.
-4. Setelah sweep horizontal selesai, HiDie mengutamakan sisi tempat path horizontal terakhir berakhir. Sisi lain dapat dipilih jika titik awalnya sama dekat atau lebih dekat dan total perpindahan lebih pendek. Path vertikal pertama berjalan dari bawah ke atas.
-5. Segmen pendek yang berada dekat ujung garis panjang dapat dilalui sebelum atau sesudah garis itu, searah dengan path-nya. Untuk segmen horizontal pendek yang sejajar dengan ujung dua baris panjang, HiDie membandingkan rute yang menyambungkannya ke baris atas atau bawah. Jika kedua baris sama dekat dan menghasilkan jarak perpindahan yang setara, HiDie mengutamakan baris bawah. Segmen pendek juga bisa dipindah sesudah dua potongan searah di baris atau kolom berikutnya jika total perpindahan berkurang. Segmen pendek tetap berupa curve terpisah.
-6. Pada sweep vertikal, dua bagian kolom yang diteruskan searah dapat menjadi satu lintasan untuk penempatan sambungan ujung. Jika dua segmen pendek satu kolom sejajar dengan kedua ujung lintasan panjang di sebelahnya, HiDie dapat memotongnya sebelum dan sesudah lintasan tersebut.
+- Lintasan dimulai dari horizontal paling atas, dari kiri ke kanan. Segmen segaris dengan celah yang cukup pendek dapat dilalui searah. Arah lintasan berikutnya berbalik jika panjang potong searah melampaui **50% lebar bbox gabungan** untuk horizontal atau **50% tingginya** untuk vertikal. Hitungan ini mencakup segmen sisipan dan tidak mencakup perpindahan melintasi celah; perbandingan memakai toleransi 0,001 mm.
+- Segmen pendek dapat disisipkan pada celah atau di dekat ujung lintasan tetangga, termasuk pada undakan tepi. Untuk vertikal, dua bagian kolom yang bisa dilalui searah dapat menjadi satu lintasan acuan; segmen pendek yang cocok bisa dipotong sebelum atau sesudahnya. Semua segmen hasil tetap berupa **curve terpisah**.
+- Path vertikal pertama mengarah ke atas. Macro mengutamakan sisi ujung horizontal terakhir. Sisi seberang dapat dipilih bila titik masuknya setara atau lebih dekat dan total perpindahan antargaris lebih pendek. Jika skor setara, kandidat yang dinilai lebih dulu dipertahankan.
 
-Macro menata arah curve dan Z-order di CorelDRAW. Urutan yang dipakai mesin atau software cutting perlu diperiksa pada alur ekspor dan produksi yang digunakan.
+HiDie memeriksa agar setiap segmen masuk tepat satu kali sebelum menulis hasil. Pemilihan rute membandingkan kandidat terbatas berdasarkan jarak geometris. Periksa apakah alur ekspor dan software cutting mengikuti arah path dan Z-order CorelDRAW seperti yang diharapkan.
 
-Sebelum membuat kurva, HiDie memeriksa bahwa setiap segmen yang direncanakan masuk ke urutan potong tepat satu kali. Jika urutan tidak lengkap atau tidak valid, Process berhenti sebelum membuat hasil.
+## Bounding Box dan Offset
 
-Jika tersedia dua attachment yang memenuhi syarat, HiDie dapat membandingkan alternatifnya berdasarkan total jarak perpindahan antar-curve. Saat total setara, urutan biasa diutamakan.
+- **Batas petak** memakai bbox sejajar sumbu halaman tanpa ketebalan outline. Kurva bebas, objek berotasi, dan group artwork tetap dibaca sebagai bbox; macro tidak mengikuti kontur aslinya. Bbox tanpa luas dilewati.
+- **Tepi bersama** digabung dengan toleransi **0,001 mm**. Bbox yang berdampingan atau berimpit dalam toleransi boleh diproses. Jika bbox berbeda saling menutupi pada kedua sumbu di luar toleransi, Process ditolak meski kontur artwork terlihat terpisah.
+- **Offset** memperpanjang kedua ujung sepanjang arah garis. Pada sambungan T, perpanjangan berhenti di batas bbox petak terpilih terdekat jika jalurnya akan masuk ke dalam petak itu. Perpanjangan yang bergerak di ruang bebas atau sepanjang sisi bbox tetap tersedia. Segmen segaris yang menyentuh atau bertumpuk setelah perpanjangan dapat bergabung.
 
-## Aturan Garis dan Offset
+Pembatasan offset memakai bbox petak terpilih. Artwork di luar selection tidak dianggap sebagai penghalang.
 
-- **Acuan petak:** bbox sejajar sumbu halaman, tanpa ketebalan outline objek sumber. Macro tidak mengikuti kontur asli atau sudut objek yang diputar. Objek dengan bbox tanpa luas dilewati.
-- **Penggabungan:** tepi yang segaris dan bersentuhan atau bertumpuk digabung dengan toleransi **0,001 mm**. Setelah offset diterapkan, segmen segaris yang ujungnya benar-benar bertemu atau bertumpuk dapat bergabung lagi.
-- **Perpanjangan:** Offset menambah panjang di kedua ujung sepanjang arah garis. Garis tetap berada pada sumbu tepi bbox; Offset tidak menggeser garis menjauhi petak.
-- **Sambungan T:** jika perpanjangan akan masuk ke bagian dalam bbox petak terpilih, ujungnya berhenti di batas terdekat. Pemeriksaan ini hanya membatasi perpanjangan, tidak memperbaiki tumpang tindih pada petak sumber atau menghindari objek yang tidak dipilih.
-- **Overlap sumber:** bbox yang berbagi tepi atau berimpit dalam toleransi **0,001 mm** boleh diproses. Tumpang tindih lainnya yang melebihi toleransi pada kedua sumbu menghentikan Process sebelum garis dibuat.
+## Group Hasil, Process Ulang, dan Undo
 
-Sebagai contoh, grid rapat **6 kolom × 9 baris** dengan setiap petak dipilih terpisah menghasilkan **17 garis potong**: 10 horizontal dan 7 vertikal. Die A menambahkan dua garis bantu.
+Garis potong dan garis bantu Die A adalah **curve terbuka** pada group **AutoCutline - Cutline**. Semuanya memakai outline solid **CMYK `0, 100, 100, 0`**, lebar **0,0762 mm**, ujung datar, tanpa fill dan tanpa arrowhead. Anggota group mempertahankan urutan potong dalam Z-order.
 
-## Hasil dan Undo
+Macro membuat **AutoCutline - Target** bila sedikitnya dua objek tingkat atas yang tidak terkunci membentuk satu blok berurutan di tumpukan layer sumber yang sama, pada halaman tujuan. Layer sumber harus terlihat dan dapat diedit. Group menempati posisi blok asal, termasuk bila layer sumber berbeda dari layer Cutline. Macro mengembalikan layer aktif setelah grouping. Jika syarat tidak terpenuhi, struktur target dipertahankan; memilih group Target bersama petak tambahan juga tidak membungkusnya lagi. Peran Target/Cutline dikenali dari properti objek, sehingga nama tampilan group dapat diganti.
 
-Garis potong dan garis bantu Die A dibuat sebagai **curve terbuka** pada layer halaman aktif. Semuanya memakai outline **CMYK `0, 100, 100, 0`**, solid **0,0762 mm**, ujung datar, tanpa fill dan tanpa arrowhead. Master layer, layer khusus, dan layer yang tersembunyi atau tidak dapat diedit tidak dipakai sebagai tujuan.
+Sebelum menggambar, Process memeriksa group Cutline bertanda pada halaman aktif:
 
-Process membuat group **AutoCutline - Cutline** dengan urutan curve sesuai Z-order potong. Bila target merupakan satu blok objek tingkat atas yang berurutan pada layer yang sama, Process juga membuat group **AutoCutline - Target** di posisi tumpukan yang sama dan memilih group tersebut. Target yang diselingi objek lain, tersebar di beberapa layer, atau berada di dalam group mempertahankan struktur awal. Group Target buatan macro dapat dipilih kembali untuk membaca petak di dalamnya. Jika dipilih bersama petak baru, keduanya diproses tanpa dibungkus lagi dalam group Target baru.
+| Kondisi | Perilaku Process |
+| --- | --- |
+| Satu group cocok, terlihat, dan layer-nya bisa dicetak | Memakai group tersebut tanpa membuat garis tambahan. Kecocokan mencakup jumlah, bentuk, titik awal/akhir, Z-order, fill, dan outline. |
+| Group cocok tersembunyi, layer tidak dapat dicetak, atau terdapat lebih dari satu group yang cocok | Berhenti. Periksa visibilitas, status cetak layer, atau duplikasi hasil. |
+| Himpunan petak yang sama punya group bertanda dengan hasil berbeda | Berhenti. Periksa group yang terkait, misalnya setelah mengubah Offset, mode, atau curve hasil. Hubungan memakai `StaticID` petak; urutan klik tidak mengubah kuncinya. |
+| Rencana garis bertumpuk segaris dengan group Cutline lain di luar toleransi **0,001 mm** | Berhenti, termasuk bila kedua pilihan hanya berbagi sebagian jalur. Pemeriksaan mencakup garis lurus horizontal/vertikal pada group bertanda, termasuk yang tersembunyi atau non-printable. Persilangan atau sambungan T yang bertemu di satu titik tetap boleh. |
 
-Hasil dan pengelompokan satu Process berada dalam **satu langkah Undo**. Seleksi dikosongkan setelah Process berhasil. Jika halaman sudah memiliki satu group Cutline AutoCutline dengan bentuk, urutan, arah, dan outline yang sesuai, Process memakai hasil itu dan mengosongkan seleksi. Group dan layer-nya harus terlihat, dan layer harus bisa dicetak. Jika hasil yang terkait dengan himpunan target yang sama berbeda atau hasil yang cocok belum tersedia untuk produksi, Process berhenti agar hasil lama bisa diperiksa.
-
-Process juga berhenti jika garis horizontal atau vertikal yang direncanakan bertumpuk sepanjang lebih dari **0,001 mm** dengan garis dari group Cutline AutoCutline lain pada halaman aktif. Ini berlaku untuk pilihan target berbeda yang berbagi sebagian jalur potong. Pertemuan di satu titik seperti persilangan dan sambungan T tetap diizinkan.
-
-Jika penulisan gagal, macro mencoba membatalkan perubahan proses tersebut. Periksa dokumen jika macro melaporkan pembersihan yang belum lengkap. Alasan desain dan batas tiap pemeriksaan dijelaskan di [Preferensi dan Metode](docs/preferensi-dan-metode.md).
+Jika Process menulis hasil, pembuatan garis dan grouping berada dalam **satu langkah Undo**. Setelah sukses, hanya group **AutoCutline - Cutline** yang terpilih dan form menutup otomatis. Ini berlaku juga saat group yang cocok dipakai ulang. Penolakan sebelum penulisan mempertahankan seleksi. Jika penulisan gagal, macro mencoba membatalkan perubahan dan memulihkan seleksi. Periksa dokumen bila pesan menyebut pemulihan belum lengkap.
 
 ## Pemasangan dari Source
 
-Repo menyediakan source modul dan kode UserForm untuk **CorelDRAW 2024 dengan VBA**. Layout `.frm/.frx`, paket `.gms` siap pakai, dan macro pembuka tidak disertakan.
+Repo menyediakan satu standard module dan kode UserForm untuk **CorelDRAW 2024 dengan VBA**. Layout `.frm/.frx`, paket `.gms` siap pakai, dan macro pembuka tidak disertakan.
 
-1. Di editor VBA CorelDRAW, masukkan kode [ACLCutlines.bas](src/modules/ACLCutlines.bas) ke standard module bernama `ACLCutlines`.
-2. Buat atau gunakan UserForm bernama `AutoCutlineMenu`, lalu masukkan kode [AutoCutlineMenu.vba](src/forms/AutoCutlineMenu.vba) ke modul kode form.
-3. Siapkan kontrol berikut. Letakkan ketiga OptionButton dalam grup yang sama agar hanya satu mode dapat dipilih.
+1. Masukkan kode [ACLCutlines.bas](src/modules/ACLCutlines.bas) ke standard module `ACLCutlines` di editor VBA.
+2. Buat atau gunakan UserForm bernama `AutoCutlineMenu`, lalu masukkan kode [AutoCutlineMenu.vba](src/forms/AutoCutlineMenu.vba).
+3. Siapkan kontrol berikut. Letakkan ketiga OptionButton dalam grup yang sama.
 
-| Tipe | `(Name)` | Label atau fungsi |
-| --- | --- | --- |
-| TextBox | `txbOffset` | Offset dalam mm; nilai awal `2` diisi oleh kode. |
-| OptionButton | `optDieA` | Die A |
-| OptionButton | `optHiDie` | HiDie |
-| OptionButton | `optHiKiss` | HiKiss |
-| CheckBox | `chkReverse` | Reverse |
-| CommandButton | `cmdProcess` | Process |
-| CommandButton | `cmdClose` | Close |
+   | Tipe | `(Name)` | Caption atau fungsi |
+   | --- | --- | --- |
+   | TextBox | `txbOffset` | Offset dalam mm; nilai awal diisi oleh kode. |
+   | OptionButton | `optDieA` | Die A |
+   | OptionButton | `optHiDie` | HiDie |
+   | OptionButton | `optHiKiss` | HiKiss |
+   | CheckBox | `chkReverse` | Reverse |
+   | CommandButton | `cmdProcess` | Process |
+   | CommandButton | `cmdClose` | Close |
 
-Untuk membuka form sambil tetap bisa memilih objek di dokumen, buat prosedur pembuka seperti contoh berikut pada standard module:
+4. Buat prosedur pembuka seperti contoh ini pada standard module agar objek tetap bisa dipilih saat form terbuka:
 
-```vb
-Public Sub OpenAutoCutline()
-    AutoCutlineMenu.Show vbModeless
-End Sub
-```
+   ```vb
+   Public Sub OpenAutoCutline()
+       AutoCutlineMenu.Show vbModeless
+   End Sub
+   ```
 
-Kompilasi project di editor VBA, lalu jalankan prosedur pembuka tersebut. Riwayat pengembangan tersedia di [Changelog.log](Changelog.log).
+Kompilasi project di editor VBA, lalu jalankan prosedur pembuka tersebut.
+
+Baca [Preferensi dan Metode](docs/preferensi-dan-metode.md) untuk detail planner, grouping, dan validasi. Riwayat perubahan ada di [Changelog.log](Changelog.log).
 
 ## Lisensi dan Masukan
 

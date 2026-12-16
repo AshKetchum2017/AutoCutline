@@ -37,6 +37,7 @@ Private Sub cmdProcess_Click()
     If isDieA Then reverseVertical = CBool(Me.chkReverse.Value)
     ACLCreateBoundingBoxLines offsetMm, reverseVertical, includeDieAMarks:=isDieA, _
                               alternatePathDirections:=isHiDie
+    Unload Me
     Exit Sub
 
 ProcessFailed:

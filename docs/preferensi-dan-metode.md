@@ -12,7 +12,7 @@ Dokumen ini menjelaskan kontrak produksi, alasan pemilihan metode, dan bagian ya
 
 `ValidateTargetOverlap` membandingkan bbox sumber. Tepi yang bersentuhan boleh berbagi satu garis. Bbox berimpit dalam toleransi 0,001 mm boleh memakai tepi yang sama, dan `MergeSegments` menggabungkan hasilnya. Jika lebar dan tinggi irisan melebihi toleransi pada bbox yang berbeda, Process berhenti. Pemeriksaan memakai bbox, jadi artwork yang kontur aslinya terpisah masih bisa ditolak bila bbox saling menutupi.
 
-`HasReusableCutline` membaca group Cutline AutoCutline pada halaman aktif. Pencocokan memakai ukuran daftar curve, urutan belakang ke depan, titik awal dan akhir, bentuk garis lurus terbuka, serta atribut outline dan fill yang dipakai macro. Membaca curve aktual menjaga hasil edit pengguna agar tidak dianggap sama berdasarkan metadata saja. Jika satu group cocok, Process memakainya hanya ketika group dan layer terlihat serta layer bisa dicetak. Hasil cocok yang tersembunyi atau non-printable menghentikan Process agar hasil lama tetap utuh dan set kedua tidak dibuat. Jika lebih dari satu group cocok, Process meminta pengguna memeriksa duplikasi lama.
+`FindReusableCutline` membaca group Cutline AutoCutline pada halaman aktif dan mengembalikan group yang cocok. Pencocokan memakai ukuran daftar curve, urutan belakang ke depan, titik awal dan akhir, bentuk garis lurus terbuka, serta atribut outline dan fill yang dipakai macro. Membaca curve aktual menjaga hasil edit pengguna agar tidak dianggap sama berdasarkan metadata saja. Jika satu group cocok, Process memakainya hanya ketika group dan layer terlihat serta layer bisa dicetak. Hasil cocok yang tersembunyi atau non-printable menghentikan Process agar hasil lama tetap utuh dan set kedua tidak dibuat. Jika lebih dari satu group cocok, Process meminta pengguna memeriksa duplikasi lama.
 
 Group hasil baru menyimpan kunci dari `StaticID` petak sumber yang diurutkan. Kunci ini menyamakan seleksi ulang yang urutannya berbeda, termasuk setelah target dibungkus group AutoCutline. Jika group dengan kunci yang sama memiliki hasil berbeda, Process berhenti dan memberi pengguna kendali atas hasil lama. Group lama yang hanya memiliki penanda peran tetap bisa dipakai ulang jika cocok.
 
@@ -33,10 +33,10 @@ Group hasil baru menyimpan kunci dari `StaticID` petak sumber yang diurutkan. Ku
 
 | File | Tanggung jawab |
 | --- | --- |
-| [AutoCutlineMenu.vba](../src/forms/AutoCutlineMenu.vba) | Membaca mode, Reverse, dan Offset, lalu memanggil `ACLCreateBoundingBoxLines`. |
+| [AutoCutlineMenu.vba](../src/forms/AutoCutlineMenu.vba) | Membaca mode, Reverse, dan Offset, lalu memanggil `ACLCreateBoundingBoxLines`. Form ditutup dengan `Unload Me` setelah Process berhasil. |
 | [ACLCutlines.bas](../src/modules/ACLCutlines.bas) | Membaca target, memeriksa overlap, merencanakan curve, memeriksa hasil lama, lalu menulis dan mengelompokkan hasil. |
 
-Perencanaan dan pemeriksaan hasil lama selesai sebelum `BeginCommandGroup`. Penulisan hasil dan grouping berada dalam satu langkah Undo. Jalur sukses mengosongkan seleksi, termasuk saat hasil lama dipakai. Jalur penolakan sebelum penulisan mempertahankan seleksi agar target mudah diperiksa. Saat penulisan gagal, handler mencoba membatalkan perubahan dan memulihkan seleksi.
+Perencanaan dan pemeriksaan hasil lama selesai sebelum `BeginCommandGroup`. Penulisan hasil dan grouping berada dalam satu langkah Undo. `SelectCutlineGroup` mengganti seleksi dengan group Cutline baru atau yang dipakai ulang dan memverifikasi group tersebut menjadi satu-satunya objek terpilih. Jika seleksi hasil lama gagal, handler mencoba memulihkan seleksi target. Saat penulisan atau seleksi hasil baru gagal, handler mencoba membatalkan perubahan dan memulihkan seleksi. Form tetap terbuka pada jalur error.
 
 Pisahkan hasil simulasi dari compile VBE dan uji CorelDRAW. Untuk perubahan produksi, periksa juga Z-order dan arah node pada group hasil, perilaku Process ulang setelah edit, seleksi akhir, serta satu langkah Undo. Riwayat bukti dicatat pada bagian AutoCutline di `Development.log` workspace.
 
