@@ -72,3 +72,9 @@
 
 [Pemulihan setelah Process gagal]
 ~ Melaporkan kegagalan pemulihan seleksi pada seluruh jalur rollback sambil mempertahankan pesan error awal.
+
+[HiDie - sisipan pada kolom terputus]
+~ Mencegah rencana HiDie gagal ketika kolom terputus sudah menampung segmen sisipan pada celahnya.
+
+[Proteksi cutline bertingkat]
+~ Process memeriksa group Cutline bertanda di dalam group lain untuk mencegah potong ganda. Group bertingkat yang cocok meminta pemeriksaan group pembungkus sebelum Process ulang.

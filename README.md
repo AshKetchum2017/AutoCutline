@@ -58,11 +58,12 @@ Garis potong dan garis bantu Die A adalah **curve terbuka** pada group **AutoCut
 
 Macro membuat **AutoCutline - Target** bila sedikitnya dua objek tingkat atas yang tidak terkunci membentuk satu blok berurutan di tumpukan layer sumber yang sama, pada halaman tujuan. Layer sumber harus terlihat dan dapat diedit. Group menempati posisi blok asal, termasuk bila layer sumber berbeda dari layer Cutline. Macro mengembalikan layer aktif setelah grouping. Jika syarat tidak terpenuhi, struktur target dipertahankan; memilih group Target bersama petak tambahan juga tidak membungkusnya lagi. Peran Target/Cutline dikenali dari properti objek, sehingga nama tampilan group dapat diganti.
 
-Sebelum menggambar, Process memeriksa group Cutline bertanda pada halaman aktif:
+Sebelum menggambar, Process memeriksa group Cutline bertanda pada halaman aktif, termasuk yang berada di dalam group lain.
 
 | Kondisi | Perilaku Process |
 | --- | --- |
-| Satu group cocok, terlihat, dan layer-nya bisa dicetak | Memakai group tersebut tanpa membuat garis tambahan. Kecocokan mencakup jumlah, bentuk, titik awal/akhir, Z-order, fill, dan outline. |
+| Satu group tingkat atas cocok, terlihat, dan layer-nya bisa dicetak | Memakai group tersebut tanpa membuat garis tambahan. Kecocokan mencakup jumlah, bentuk, titik awal/akhir, Z-order, fill, dan outline. |
+| Group cocok berada di dalam group lain | Berhenti. Periksa group pembungkus sebelum Process ulang. |
 | Group cocok tersembunyi, layer tidak dapat dicetak, atau terdapat lebih dari satu group yang cocok | Berhenti. Periksa visibilitas, status cetak layer, atau duplikasi hasil. |
 | Himpunan petak yang sama punya group bertanda dengan hasil berbeda | Berhenti. Periksa group yang terkait, misalnya setelah mengubah Offset, mode, atau curve hasil. Hubungan memakai `StaticID` petak; urutan klik tidak mengubah kuncinya. |
 | Rencana garis bertumpuk segaris dengan group Cutline lain di luar toleransi **0,001 mm** | Berhenti, termasuk bila kedua pilihan hanya berbagi sebagian jalur. Pemeriksaan mencakup garis lurus horizontal/vertikal pada group bertanda, termasuk yang tersembunyi atau non-printable. Persilangan atau sambungan T yang bertemu di satu titik tetap boleh. |
@@ -97,7 +98,7 @@ Repo menyediakan satu standard module dan kode UserForm untuk **CorelDRAW 2024 d
 
 Kompilasi project di editor VBA, lalu jalankan prosedur pembuka tersebut.
 
-Baca [Preferensi dan Metode](docs/preferensi-dan-metode.md) untuk detail planner, grouping, dan validasi. Riwayat perubahan ada di [Changelog.log](Changelog.log).
+Baca [Preferensi dan Metode](docs/preferensi-dan-metode.md) untuk detail planner, grouping, dan validasi. Tahapan perbaikan dan fixture regresi tersedia di [Roadmap Perbaikan](docs/roadmap-perbaikan.md). Riwayat perubahan ada di [Changelog.log](Changelog.log).
 
 ## Lisensi dan Masukan
 

@@ -289,46 +289,61 @@ Private Function FindReusableCutline(ByVal page As Page, ByVal targetKey As Stri
                                       ByVal firstSegment As Long, ByVal outputCount As Long, _
                                       ByVal outlineWidth As Double, ByVal tolerance As Double) As Shape
     Dim group As Shape, reusableCutline As Shape
+    Dim cutlineGroups As New Collection
     Dim horizontalByAxis() As CutSegment, verticalByAxis() As CutSegment
     Dim overlapIndexReady As Boolean
 
-    For Each group In page.Shapes
-        If AutoCutlineGroupRole(group) = CUTLINE_GROUP_ROLE Then
-            If CutlineGroupMatches(group, horizontal, horizontalCount, vertical, verticalCount, _
-                                   firstSegment, outputCount, outlineWidth, tolerance) Then
-                If Not group.Layer.Visible Or Not group.Visible Then
-                    Err.Raise vbObjectError + 5616, , _
-                              "Cutline yang sesuai tersembunyi. Tampilkan group dan layer-nya sebelum Process ulang."
+    CollectCutlineGroups page.Shapes, cutlineGroups
+    For Each group In cutlineGroups
+        If CutlineGroupMatches(group, horizontal, horizontalCount, vertical, verticalCount, _
+                               firstSegment, outputCount, outlineWidth, tolerance) Then
+            If Not group.ParentGroup Is Nothing Then
+                Err.Raise vbObjectError + 5620, , _
+                          "Cutline yang sesuai berada di dalam group lain. Periksa group pembungkus sebelum Process ulang."
+            End If
+            If Not group.Layer.Visible Or Not group.Visible Then
+                Err.Raise vbObjectError + 5616, , _
+                          "Cutline yang sesuai tersembunyi. Tampilkan group dan layer-nya sebelum Process ulang."
+            End If
+            If Not group.Layer.Printable Then
+                Err.Raise vbObjectError + 5617, , _
+                          "Cutline yang sesuai berada pada layer yang tidak dapat dicetak. Aktifkan cetak pada layer sebelum Process ulang."
+            End If
+            If Not reusableCutline Is Nothing Then
+                Err.Raise vbObjectError + 5614, , "Halaman ini sudah memiliki lebih dari satu group Cutline yang sama."
+            End If
+            Set reusableCutline = group
+        Else
+            If group.Properties.Exists(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX) Then
+                If CStr(group.Properties.Item(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX)) = targetKey Then
+                    Err.Raise vbObjectError + 5615, , _
+                              "Target ini sudah memiliki Cutline yang berbeda. Pindahkan group lama ke halaman lain atau hapus sebelum Process ulang."
                 End If
-                If Not group.Layer.Printable Then
-                    Err.Raise vbObjectError + 5617, , _
-                              "Cutline yang sesuai berada pada layer yang tidak dapat dicetak. Aktifkan cetak pada layer sebelum Process ulang."
-                End If
-                If Not reusableCutline Is Nothing Then
-                    Err.Raise vbObjectError + 5614, , "Halaman ini sudah memiliki lebih dari satu group Cutline yang sama."
-                End If
-                Set reusableCutline = group
-            Else
-                If group.Properties.Exists(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX) Then
-                    If CStr(group.Properties.Item(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX)) = targetKey Then
-                        Err.Raise vbObjectError + 5615, , _
-                                  "Target ini sudah memiliki Cutline yang berbeda. Pindahkan group lama ke halaman lain atau hapus sebelum Process ulang."
-                    End If
-                End If
-                If Not overlapIndexReady Then
-                    CopyCutlinesByAxis horizontal, firstSegment, horizontalCount, horizontalByAxis
-                    CopyCutlinesByAxis vertical, firstSegment, verticalCount, verticalByAxis
-                    overlapIndexReady = True
-                End If
-                If CutlineGroupOverlaps(group, horizontalByAxis, verticalByAxis, tolerance) Then
-                    Err.Raise vbObjectError + 5618, , _
-                              "Rencana garis potong bertumpuk dengan group Cutline yang sudah ada pada halaman ini. Periksa hasil lama sebelum Process ulang."
-                End If
+            End If
+            If Not overlapIndexReady Then
+                CopyCutlinesByAxis horizontal, firstSegment, horizontalCount, horizontalByAxis
+                CopyCutlinesByAxis vertical, firstSegment, verticalCount, verticalByAxis
+                overlapIndexReady = True
+            End If
+            If CutlineGroupOverlaps(group, horizontalByAxis, verticalByAxis, tolerance) Then
+                Err.Raise vbObjectError + 5618, , _
+                          "Rencana garis potong bertumpuk dengan group Cutline yang sudah ada pada halaman ini. Periksa hasil lama sebelum Process ulang."
             End If
         End If
     Next group
     Set FindReusableCutline = reusableCutline
 End Function
+
+Private Sub CollectCutlineGroups(ByVal shapesToSearch As Shapes, ByVal cutlineGroups As Collection)
+    Dim item As Shape
+
+    For Each item In shapesToSearch
+        If item.Type = cdrGroupShape Then
+            If AutoCutlineGroupRole(item) = CUTLINE_GROUP_ROLE Then cutlineGroups.Add item
+            CollectCutlineGroups item.Shapes, cutlineGroups
+        End If
+    Next item
+End Sub
 
 Private Sub CopyCutlinesByAxis(ByRef planned() As CutSegment, ByVal first As Long, ByVal last As Long, _
                                ByRef byAxis() As CutSegment)
@@ -809,7 +824,8 @@ Private Sub AttachHiDieSplitEnds(ByRef segments() As CutSegment, ByRef axes() As
     For axisIndex = firstAxis + axisStep To lastAxis - axisStep Step axisStep
         first = axes(axisIndex).FirstPath
         last = axes(axisIndex).LastPath
-        If last - first <= 1 And Not isLongRun(axisIndex) And _
+        ' Emit a split axis in place when its gap already hosts a bridge.
+        If last - first <= 1 And attachments(first).GapPath = 0 And Not isLongRun(axisIndex) And _
            segments(first).EndAt - segments(first).StartAt <= halfSpan + tolerance And _
            segments(last).EndAt - segments(last).StartAt <= halfSpan + tolerance And _
            Not attachments(first).IsAttached And Not attachments(last).IsAttached Then
