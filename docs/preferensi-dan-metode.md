@@ -36,7 +36,8 @@ Rekursi `CollectCutlineGroups` mengikuti `Shape.Shapes` pada group biasa. Isi `P
 | File | Tanggung jawab |
 | --- | --- |
 | [AutoCutlineMenu.vba](../src/forms/AutoCutlineMenu.vba) | Membaca mode, Reverse, dan Offset, lalu memanggil `ACLCreateBoundingBoxLines`. Form ditutup dengan `Unload Me` setelah Process berhasil. |
-| [ACLCutlines.bas](../src/modules/ACLCutlines.bas) | Membaca target, memeriksa overlap, merencanakan curve, memeriksa hasil lama, lalu menulis dan mengelompokkan hasil. |
+| [ACLCutlines.bas](../src/modules/ACLCutlines.bas) | Membaca target, merencanakan geometri, memeriksa dan memilih hasil lama, lalu menulis dan mengelompokkan hasil. Saat memakai kembali group, modul membaca `Printable` sebelum mengganti seleksi dan menampilkan pesan informasi atau peringatan draf setelah seleksi berhasil. |
+| [ACLHiDiePlanner.bas](../src/modules/ACLHiDiePlanner.bas) | Mengurutkan lintasan HiDie berdasarkan segmen, ukuran bbox gabungan, offset, dan toleransi. Modul ini mendefinisikan `ACLCutSegment` serta menyediakan pembalikan arah dan pencarian akhir sumbu yang dipakai bersama. |
 
 Perencanaan dan pemeriksaan hasil lama selesai sebelum `BeginCommandGroup`. Penulisan hasil dan grouping berada dalam satu langkah Undo. `SelectCutlineGroup` mengganti seleksi dengan group Cutline baru atau yang dipakai ulang dan memverifikasi group tersebut menjadi satu-satunya objek terpilih. Jika seleksi hasil lama gagal, handler mencoba memulihkan seleksi target. Saat penulisan atau seleksi hasil baru gagal, handler mencoba membatalkan perubahan dan memulihkan seleksi. Form tetap terbuka pada jalur error.
 

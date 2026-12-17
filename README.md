@@ -62,7 +62,7 @@ Sebelum menggambar, Process memeriksa group Cutline bertanda pada halaman aktif,
 
 | Kondisi | Perilaku Process |
 | --- | --- |
-| Satu group tingkat atas cocok, terlihat, dan dapat diedit | Memakai group tersebut, termasuk pada layer non-printable. Kecocokan mencakup jumlah, bentuk, titik awal/akhir, Z-order, fill, dan outline. |
+| Satu group tingkat atas cocok, terlihat, dan dapat diedit | Memakai group tersebut. Pesan reuse menunjukkan apakah hasil berada pada layer printable atau layer draf non-printable. Kecocokan mencakup jumlah, bentuk, titik awal/akhir, Z-order, fill, dan outline. |
 | Group cocok berada di dalam group lain | Berhenti. Periksa group pembungkus sebelum Process ulang. |
 | Group atau layer yang cocok tersembunyi atau terkunci, atau terdapat lebih dari satu group yang cocok | Berhenti. Periksa visibilitas, kunci group dan layer, atau duplikasi hasil. |
 | Himpunan petak yang sama punya group bertanda dengan hasil berbeda | Berhenti. Periksa group yang terkait, misalnya setelah mengubah Offset, mode, atau curve hasil. Hubungan memakai `StaticID` petak; urutan klik tidak mengubah kuncinya. |
@@ -72,9 +72,9 @@ Jika Process menulis hasil, pembuatan garis dan grouping berada dalam **satu lan
 
 ## Pemasangan dari Source
 
-Repo menyediakan satu standard module dan kode UserForm untuk **CorelDRAW 2024 dengan VBA**. Layout `.frm/.frx`, paket `.gms` siap pakai, dan macro pembuka tidak disertakan.
+Repo menyediakan dua standard module dan kode UserForm untuk **CorelDRAW 2024 dengan VBA**. Layout `.frm/.frx`, paket `.gms` siap pakai, dan macro pembuka tidak disertakan.
 
-1. Masukkan kode [ACLCutlines.bas](src/modules/ACLCutlines.bas) ke standard module `ACLCutlines` di editor VBA.
+1. Masukkan kode [ACLCutlines.bas](src/modules/ACLCutlines.bas) dan [ACLHiDiePlanner.bas](src/modules/ACLHiDiePlanner.bas) ke project yang sama di editor VBA. Gunakan nama standard module `ACLCutlines` dan `ACLHiDiePlanner` sesuai nama file.
 2. Buat atau gunakan UserForm bernama `AutoCutlineMenu`, lalu masukkan kode [AutoCutlineMenu.vba](src/forms/AutoCutlineMenu.vba).
 3. Siapkan kontrol berikut. Letakkan ketiga OptionButton dalam grup yang sama.
 

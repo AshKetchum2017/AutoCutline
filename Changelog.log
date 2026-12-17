@@ -81,3 +81,13 @@
 
 [Layer cutline draf]
 ~ Mengizinkan reuse cutline pada layer non-printable yang terlihat dan dapat diedit. Group atau layer yang tersembunyi atau terkunci menghentikan reuse.
+
+[Merge setelah offset]
+~ Menyatukan ujung segaris yang bertemu setelah perpanjangan offset meskipun ada selisih pembulatan. Celah akibat clipping tetap terbuka.
+
+------------------------------------------------------------------------------------------------------------------------------------------------------
+2026-12-17
+
+[Pesan reuse dan pemasangan planner HiDie]
+~ Pesan reuse membedakan hasil pada layer printable dan draf non-printable.
+~ Pemasangan dari source memerlukan standard module ACLHiDiePlanner bersama ACLCutlines.

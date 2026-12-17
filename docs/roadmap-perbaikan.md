@@ -46,4 +46,13 @@ Jalankan Process ulang pada dua fixture pertama untuk memastikan group yang coco
 
 ## Evaluasi lanjutan
 
-Gunakan fixture enam petak bersama susunan HiDie yang sudah terverifikasi sebelum menambah kandidat attachment atau memindahkan planner ke `ACLHiDie`. Jika pemisahan modul dilakukan, bandingkan geometri, arah, Z-order, dan error sebelum serta sesudah pemindahan. Evaluasi pencarian attachment per lokasi setelah tersedia suite regresi untuk perilaku tersebut.
+### Sesi 17 Desember 2026
+
+Pemisahan pesan reuse dan modul planner sudah diterapkan. Mock pesan dan replay sebelum-sesudah lulus.
+
+1. **Bedakan pesan reuse Cutline.** Tampilkan `vbInformation` untuk hasil di layer printable dan `vbExclamation` untuk draf di layer non-printable. Baca status `Printable` sebelum mengganti seleksi dan tampilkan pesan setelah Cutline terpilih. Uji bahwa kedua jalur memilih group yang sama, mempertahankan jumlah hasil, dan menutup form setelah pesan ditutup.
+2. **Pisahkan planner HiDie.** Pindahkan pengurutan lintasan ke standard module `ACLHiDiePlanner.bas`. Entry point planner menerima segmen horizontal dan vertikal, ukuran bbox gabungan, offset, dan toleransi. Seleksi, preflight, dan penulisan hasil menjadi tanggung jawab `ACLCutlines.bas`. Bandingkan geometri, arah node, Z-order, dan jalur error sebelum dan sesudah pemisahan pada fixture enam petak serta susunan referensi 25, 28, dan 36 curve. Compile di VBE dengan kedua modul terpasang.
+
+**Metadata clipping.** `SetSegment` mereset `StartClipped` dan `EndClipped` ketika menulis hasil merge. Pada pipeline saat ini, kedua flag dipakai selama merge akhir. Jika hasil merge akan dipakai kembali untuk keputusan geometri, pertahankan flag pada ujung luar hasil merge, tukar keduanya saat membalik arah path, dan tambah uji merge kedua. Risiko ini masih bersyarat pada perluasan pipeline.
+
+Evaluasi kandidat attachment per lokasi setelah tersedia baseline regresi untuk planner yang sudah dipisah.
