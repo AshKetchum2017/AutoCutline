@@ -1,7 +1,11 @@
 Option Explicit
 
-Private Sub chkJoinLine_Click()
+Private normalOffset As String
+Private joinOffset As String
+Private showingJoinOffset As Boolean
 
+Private Sub chkJoinLine_Click()
+    UpdateModeControls
 End Sub
 
 Private Sub chkReverse_Click()
@@ -10,11 +14,15 @@ End Sub
 
 
 Private Sub optKissA_Click()
-
+    UpdateModeControls
 End Sub
 
 Private Sub UserForm_Initialize()
-    Me.txbOffset.Value = "2"
+    normalOffset = "1"
+    joinOffset = "0"
+    showingJoinOffset = False
+    Me.txbOffset.Value = normalOffset
+    Me.chkJoinLine.Value = False
     Me.chkReverse.Value = False
     Me.optDieA.Value = True
     UpdateModeControls
@@ -26,12 +34,13 @@ End Sub
 
 Private Sub cmdProcess_Click()
     Dim offsetMm As Double
-    Dim isDieA As Boolean, isHiDie As Boolean, reverseVertical As Boolean
+    Dim isDieA As Boolean, isHiDie As Boolean, isKissA As Boolean, reverseVertical As Boolean
 
     isDieA = Me.optDieA.Value
     isHiDie = Me.optHiDie.Value
-    If Not isDieA And Not isHiDie And Not Me.optHiKiss.Value Then
-        MsgBox "Pilih mode Die A, HiDie, atau HiKiss.", vbExclamation, "AutoCutline"
+    isKissA = Me.optKissA.Value
+    If Not isDieA And Not isHiDie And Not isKissA And Not Me.optHiKiss.Value Then
+        MsgBox "Pilih mode Die A, HiDie, HiKiss, atau Kiss A.", vbExclamation, "AutoCutline"
         Exit Sub
     End If
 
@@ -45,7 +54,8 @@ Private Sub cmdProcess_Click()
     On Error GoTo ProcessFailed
     If isDieA Then reverseVertical = CBool(Me.chkReverse.Value)
     ACLCreateBoundingBoxLines offsetMm, reverseVertical, includeDieAMarks:=isDieA, _
-                              alternatePathDirections:=isHiDie
+                              alternatePathDirections:=isHiDie, kissA:=isKissA, _
+                              joinLine:=isKissA And Me.chkJoinLine.Value
     Unload Me
     Exit Sub
 
@@ -66,7 +76,21 @@ Private Sub optHiKiss_Click()
 End Sub
 
 Private Sub UpdateModeControls()
+    Dim useJoinOffset As Boolean
+
     Me.chkReverse.Enabled = Me.optDieA.Value
+    Me.chkJoinLine.Enabled = Me.optKissA.Value
+    useJoinOffset = Me.optKissA.Value And Me.chkJoinLine.Value
+    If useJoinOffset = showingJoinOffset Then Exit Sub
+
+    If useJoinOffset Then
+        normalOffset = CStr(Me.txbOffset.Value)
+        Me.txbOffset.Value = joinOffset
+    Else
+        joinOffset = CStr(Me.txbOffset.Value)
+        Me.txbOffset.Value = normalOffset
+    End If
+    showingJoinOffset = useJoinOffset
 End Sub
 
 Private Function TryReadOffset(ByVal text As String, ByRef offsetMm As Double) As Boolean

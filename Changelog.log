@@ -91,3 +91,7 @@
 [Pesan reuse dan pemasangan planner HiDie]
 ~ Pesan reuse membedakan hasil pada layer printable dan draf non-printable.
 ~ Pemasangan dari source memerlukan standard module ACLHiDiePlanner bersama ACLCutlines.
+
+[Kiss A]
++ Mode Kiss A dapat membuat dua curve zigzag dengan Join Line pada grid petak seragam. Offset Join Line dimulai dari 0 mm dan dapat diubah.
+~ Process membedakan mode dan status Join Line pada reuse serta memeriksa overlap segaris pada curve gabungan.

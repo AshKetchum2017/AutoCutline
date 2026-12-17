@@ -1,15 +1,15 @@
 # AutoCutline
 
-AutoCutline adalah macro VBA untuk CorelDRAW 2024 yang membuat garis potong horizontal dan vertikal dari tepi **bounding box** (bbox) petak terpilih. Tepi yang segaris dan tersambung digabung, sehingga sisi bersama pada susunan petak cukup dipotong sekali.
+AutoCutline adalah macro VBA untuk CorelDRAW 2024 yang membuat garis potong horizontal dan vertikal dari tepi **bounding box** (bbox) petak terpilih. Geometri dasar menggabungkan tepi yang segaris dan tersambung serta memakai satu garis untuk sisi yang dipakai bersama.
 
-> **Status: belum selesai, masih dalam tahap pengembangan dan uji coba.** Die A, HiDie, dan HiKiss tersedia untuk dicoba. Gunakan salinan dokumen untuk memeriksa hasil, terutama sambungan T serta arah dan urutan potong HiDie pada susunan tidak rata.
+> **Status pengembangan dan uji coba.** Die A, HiDie, HiKiss, dan Kiss A tersedia untuk dicoba. Gunakan salinan dokumen untuk memeriksa sambungan T, arah dan urutan potong HiDie, serta hasil Join Line sebelum dipakai di mesin.
 
 ## Cara Pakai
 
 1. Buka `AutoCutlineMenu`. Aktifkan layer halaman biasa yang terlihat dan dapat diedit sebagai tujuan garis potong. Layer non-printable juga dapat dipakai untuk draf.
 2. Pilih petak yang ingin diproses. Satu objek atau group artwork biasa dihitung sebagai **satu petak**. Untuk menghasilkan garis di antara petak dalam satu group biasa, pilih anggota petaknya secara langsung. Macro membaca petak di dalam group **AutoCutline - Target** dan melewati group **AutoCutline - Cutline**.
-3. Isi **Offset** (`txbOffset`) dalam mm. Nilai awal **2 mm**; `0` berarti tanpa perpanjangan. Nilai harus nonnegatif. Gunakan koma atau titik untuk desimal, misalnya `2,5` atau `2.5`.
-4. Pilih mode dan klik **Process** (`cmdProcess`). Setelah berhasil, form menutup dan group Cutline terpilih untuk diperiksa. **Close** (`cmdClose`) menutup form secara manual.
+3. Pilih mode, lalu isi **Offset** (`txbOffset`) dalam mm. Nilai awal **2 mm**, atau **0 mm** saat **Join Line** diaktifkan pertama kali. Offset harus nonnegatif. Gunakan koma atau titik untuk desimal, misalnya `2,5` atau `2.5`.
+4. Klik **Process** (`cmdProcess`). Setelah berhasil, form menutup dan group Cutline terpilih untuk diperiksa. **Close** (`cmdClose`) menutup form secara manual.
 
 Contoh: **grid rapat 6 kolom × 9 baris**, dengan tiap petak dipilih terpisah, menghasilkan **17 garis potong**: 10 horizontal dan 7 vertikal. Die A memakai susunan garis yang sama dan menambahkan dua garis bantu.
 
@@ -20,6 +20,7 @@ Contoh: **grid rapat 6 kolom × 9 baris**, dengan tiap petak dipilih terpisah, m
 | **Die A** | `optDieA` | Mode awal. Membuat garis potong dan dua garis bantu; **Reverse** tersedia. |
 | **HiDie** | `optHiDie` | Membuat garis potong tanpa garis bantu; arah dan Z-order mengikuti lintasan HiDie. |
 | **HiKiss** | `optHiKiss` | Membuat garis potong tanpa garis bantu dengan urutan dasar. |
+| **Kiss A** | `optKissA` | Memakai geometri dan urutan dasar HiKiss saat **Join Line** dimatikan. Dengan **Join Line**, grid reguler dipotong dalam dua lintasan zigzag. |
 
 Pada Die A dan HiKiss, urutan dasar dari belakang ke depan adalah **horizontal dari atas ke bawah, lalu vertikal dari kiri ke kanan**. Path horizontal bergerak ke kanan dan path vertikal ke bawah. **Reverse** (`chkReverse`) hanya berlaku pada Die A: path vertikal bergerak ke atas dan urutan segmen dalam tiap kolom dibalik. Urutan antarkolom dan arah horizontal tetap.
 
@@ -44,6 +45,12 @@ HiDie memakai geometri potong yang sama dengan HiKiss. Macro menata ulang curve 
 
 HiDie memeriksa agar setiap segmen masuk tepat satu kali sebelum menulis hasil. Pemilihan rute membandingkan kandidat terbatas berdasarkan jarak geometris. Periksa apakah alur ekspor dan software cutting mengikuti arah path dan Z-order CorelDRAW seperti yang diharapkan.
 
+### Join Line pada Kiss A
+
+Aktifkan **Join Line** (`chkJoinLine`) untuk grid persegi panjang yang penuh, dengan petak seragam tanpa gutter. Satu petak, satu baris, atau satu kolom juga didukung. Jika susunan berada di luar cakupan, Process menampilkan pesan dan mempertahankan form serta seleksi. Matikan Join Line untuk memprosesnya dengan lintasan dasar.
+
+Curve horizontal mulai dari kanan bawah dan bergerak zigzag ke atas. Curve vertikal mulai dari titik akhir curve horizontal dan bergerak zigzag ke sisi seberang. Pada Offset 0 mm, beberapa bagian tepi dilalui dua kali. Pada Offset positif, perpanjangan garis membawa sambungan ke luar grid dan sambungan berbentuk L mempertemukan kedua curve. Form menyimpan nilai Offset biasa dan Offset Join Line selama form terbuka.
+
 ## Bounding Box dan Offset
 
 - **Batas petak** memakai bbox sejajar sumbu halaman tanpa ketebalan outline. Kurva bebas, objek berotasi, dan group artwork tetap dibaca sebagai bbox; macro tidak mengikuti kontur aslinya. Bbox tanpa luas dilewati.
@@ -62,7 +69,7 @@ Sebelum menggambar, Process memeriksa group Cutline bertanda pada halaman aktif,
 
 | Kondisi | Perilaku Process |
 | --- | --- |
-| Satu group tingkat atas cocok, terlihat, dan dapat diedit | Memakai group tersebut. Pesan reuse menunjukkan apakah hasil berada pada layer printable atau layer draf non-printable. Kecocokan mencakup jumlah, bentuk, titik awal/akhir, Z-order, fill, dan outline. |
+| Satu group tingkat atas cocok, terlihat, dan dapat diedit | Memakai group tersebut. Pesan reuse menunjukkan apakah hasil berada pada layer printable atau layer draf non-printable. Kecocokan mencakup bentuk, arah node, Z-order, fill, dan outline. Group dengan metadata mode juga harus cocok dengan target, mode, dan status Join Line. |
 | Group cocok berada di dalam group lain | Berhenti. Periksa group pembungkus sebelum Process ulang. |
 | Group atau layer yang cocok tersembunyi atau terkunci, atau terdapat lebih dari satu group yang cocok | Berhenti. Periksa visibilitas, kunci group dan layer, atau duplikasi hasil. |
 | Himpunan petak yang sama punya group bertanda dengan hasil berbeda | Berhenti. Periksa group yang terkait, misalnya setelah mengubah Offset, mode, atau curve hasil. Hubungan memakai `StaticID` petak; urutan klik tidak mengubah kuncinya. |
@@ -72,11 +79,11 @@ Jika Process menulis hasil, pembuatan garis dan grouping berada dalam **satu lan
 
 ## Pemasangan dari Source
 
-Repo menyediakan dua standard module dan kode UserForm untuk **CorelDRAW 2024 dengan VBA**. Layout `.frm/.frx`, paket `.gms` siap pakai, dan macro pembuka tidak disertakan.
+Repo menyediakan tiga standard module dan kode UserForm untuk **CorelDRAW 2024 dengan VBA**. Layout `.frm/.frx`, paket `.gms` siap pakai, dan macro pembuka tidak disertakan.
 
-1. Masukkan kode [ACLCutlines.bas](src/modules/ACLCutlines.bas) dan [ACLHiDiePlanner.bas](src/modules/ACLHiDiePlanner.bas) ke project yang sama di editor VBA. Gunakan nama standard module `ACLCutlines` dan `ACLHiDiePlanner` sesuai nama file.
+1. Masukkan kode ketiga standard module ke project yang sama di editor VBA. Samakan nama modul dengan nama file. [ACLCutlines.bas](src/modules/ACLCutlines.bas), [ACLHiDiePlanner.bas](src/modules/ACLHiDiePlanner.bas), dan [ACLKissAPlanner.bas](src/modules/ACLKissAPlanner.bas).
 2. Buat atau gunakan UserForm bernama `AutoCutlineMenu`, lalu masukkan kode [AutoCutlineMenu.vba](src/forms/AutoCutlineMenu.vba).
-3. Siapkan kontrol berikut. Letakkan ketiga OptionButton dalam grup yang sama.
+3. Siapkan kontrol berikut. Letakkan keempat OptionButton dalam grup yang sama.
 
    | Tipe | `(Name)` | Caption atau fungsi |
    | --- | --- | --- |
@@ -84,7 +91,9 @@ Repo menyediakan dua standard module dan kode UserForm untuk **CorelDRAW 2024 de
    | OptionButton | `optDieA` | Die A |
    | OptionButton | `optHiDie` | HiDie |
    | OptionButton | `optHiKiss` | HiKiss |
+   | OptionButton | `optKissA` | Kiss A |
    | CheckBox | `chkReverse` | Reverse |
+   | CheckBox | `chkJoinLine` | Join Line |
    | CommandButton | `cmdProcess` | Process |
    | CommandButton | `cmdClose` | Close |
 

@@ -12,27 +12,43 @@ Private Const MARK_INDEX As Long = 0
 Private Const GROUP_PROPERTY As String = "Rin.AutoCutline"
 Private Const GROUP_ROLE_INDEX As Long = 1
 Private Const GROUP_TARGET_KEY_INDEX As Long = 2
+Private Const GROUP_MODE_INDEX As Long = 3
+Private Const GROUP_JOIN_LINE_INDEX As Long = 4
 Private Const TARGET_GROUP_ROLE As String = "Targets"
 Private Const CUTLINE_GROUP_ROLE As String = "Cutlines"
+Private Const KISS_A_MODE As String = "KissA"
 
-Private Type TargetBounds
-    ShapeId As Long
-    LeftX As Double
-    RightX As Double
-    TopY As Double
-    BottomY As Double
+Private Type CutlineEdge
+    First As ACLPathPoint
+    Last As ACLPathPoint
+End Type
+
+Private Type CutlineGeometry
+    SingleOpenPath As Boolean
+    SegmentCount As Long
+    StraightEdgeCount As Long
+    Edges() As CutlineEdge
+End Type
+
+Private Type CutlineScan
+    IndexById As Object
+    Count As Long
+    Curves() As CutlineGeometry
 End Type
 
 Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
                                      Optional ByVal reverseVertical As Boolean = False, _
                                      Optional ByVal includeDieAMarks As Boolean = False, _
-                                     Optional ByVal alternatePathDirections As Boolean = False)
+                                     Optional ByVal alternatePathDirections As Boolean = False, _
+                                     Optional ByVal kissA As Boolean = False, _
+                                     Optional ByVal joinLine As Boolean = False)
     Dim doc As Document
     Dim selectedShapes As ShapeRange, targetRoots As ShapeRange, outputShapes As ShapeRange
     Dim targetLayer As Layer
     Dim sourceLayer As Layer, sourceGroup As Shape, cutlineGroup As Shape
     Dim horizontal() As ACLCutSegment, vertical() As ACLCutSegment
-    Dim targets() As TargetBounds, targetCount As Long, bounds As TargetBounds
+    Dim horizontalPath() As ACLPathPoint, verticalPath() As ACLPathPoint
+    Dim targets() As ACLTargetBounds, targetCount As Long, bounds As ACLTargetBounds
     Dim horizontalCount As Long, verticalCount As Long, outputCount As Long, firstSegment As Long
     Dim unitPerMm As Double, offset As Double, tolerance As Double, outlineWidth As Double
     Dim lineColor As Color, solidStyle As OutlineStyle
@@ -43,7 +59,7 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     Dim cleanupFailed As Boolean, sourceGroupingStarted As Boolean, restoreActiveLayer As Boolean
     Dim selectingExistingCutline As Boolean
     Dim reusableLayerPrintable As Boolean
-    Dim targetKey As String
+    Dim targetKey As String, cutMode As String
 
     If offsetMm < 0# Then
         Err.Raise vbObjectError + 5601, , "Offset minimal 0 mm."
@@ -71,28 +87,42 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
         Err.Raise vbObjectError + 5605, , "Pilihan tidak memiliki objek dengan bbox yang berisi luas."
     End If
     ValidateTargetOverlap targets, targetCount, tolerance
-    horizontalCount = PlanCutSegments(horizontal, targets, targetCount, offset, tolerance, True)
-    verticalCount = PlanCutSegments(vertical, targets, targetCount, offset, tolerance, False)
-    If alternatePathDirections Then
-        bounds = CombinedTargetBounds(targets, targetCount)
-        ACLHiDiePlanner.ArrangeHiDiePaths horizontal, horizontalCount, vertical, verticalCount, _
-                                          bounds.RightX - bounds.LeftX, bounds.TopY - bounds.BottomY, offset, tolerance
-    ElseIf reverseVertical Then
-        ReverseVerticalPaths vertical, verticalCount
+    If kissA Then
+        includeDieAMarks = False
+        alternatePathDirections = False
+        reverseVertical = False
     End If
-
+    cutMode = CutlineMode(kissA, includeDieAMarks, alternatePathDirections)
+    joinLine = kissA And joinLine
     firstSegment = 1
-    outputCount = horizontalCount + verticalCount
-    If includeDieAMarks Then
-        PlanDieAMarks targets, targetCount, unitPerMm, offset, reverseVertical, _
-                      horizontal(MARK_INDEX), vertical(MARK_INDEX)
-        firstSegment = MARK_INDEX
-        outputCount = outputCount + 2
+    If joinLine Then
+        bounds = CombinedTargetBounds(targets, targetCount)
+        ACLKissAPlanner.ACLPlanKissAGrid targets, targetCount, bounds, offset, tolerance, horizontalPath, verticalPath
+        outputCount = 2
+    Else
+        horizontalCount = PlanCutSegments(horizontal, targets, targetCount, offset, tolerance, True)
+        verticalCount = PlanCutSegments(vertical, targets, targetCount, offset, tolerance, False)
+        If alternatePathDirections Then
+            bounds = CombinedTargetBounds(targets, targetCount)
+            ACLHiDiePlanner.ArrangeHiDiePaths horizontal, horizontalCount, vertical, verticalCount, _
+                                              bounds.RightX - bounds.LeftX, bounds.TopY - bounds.BottomY, offset, tolerance
+        ElseIf reverseVertical Then
+            ReverseVerticalPaths vertical, verticalCount
+        End If
+
+        outputCount = horizontalCount + verticalCount
+        If includeDieAMarks Then
+            PlanDieAMarks targets, targetCount, unitPerMm, offset, reverseVertical, _
+                          horizontal(MARK_INDEX), vertical(MARK_INDEX)
+            firstSegment = MARK_INDEX
+            outputCount = outputCount + 2
+        End If
     End If
     outlineWidth = OUTLINE_WIDTH_MM * unitPerMm
     targetKey = CutlineTargetKey(targets, targetCount)
-    Set cutlineGroup = FindReusableCutline(doc.ActivePage, targetKey, horizontal, horizontalCount, vertical, verticalCount, _
-                                           firstSegment, outputCount, outlineWidth, tolerance)
+    Set cutlineGroup = FindReusableCutline(doc.ActivePage, targetKey, cutMode, joinLine, _
+                                           horizontal, horizontalCount, vertical, verticalCount, _
+                                           horizontalPath, verticalPath, firstSegment, outputCount, outlineWidth, tolerance)
     If Not cutlineGroup Is Nothing Then
         reusableLayerPrintable = cutlineGroup.Layer.Printable
         operation = "Memilih group Cutline yang sudah ada"
@@ -119,24 +149,38 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     On Error GoTo WriteFailed
 
     ' Push each line to the front in the requested back-to-front order.
-    For i = firstSegment To horizontalCount
-        operation = "Membuat segmen horizontal"
-        With horizontal(i)
-            Set lineShape = targetLayer.CreateLineSegment(.StartAt, -.Axis, .EndAt, -.Axis)
-        End With
-        createdCount = createdCount + 1
-        Set created(createdCount) = lineShape
+    If joinLine Then
+        operation = "Membuat lintasan horizontal Kiss A"
+        Set lineShape = CreateJoinedCutline(doc, targetLayer, horizontalPath)
+        createdCount = 1
+        Set created(1) = lineShape
         FormatCutline lineShape, outlineWidth, lineColor, solidStyle, noArrow, operation
-    Next i
-    For i = firstSegment To verticalCount
-        operation = "Membuat segmen vertikal"
-        With vertical(i)
-            Set lineShape = targetLayer.CreateLineSegment(.Axis, -.StartAt, .Axis, -.EndAt)
-        End With
-        createdCount = createdCount + 1
-        Set created(createdCount) = lineShape
+
+        operation = "Membuat lintasan vertikal Kiss A"
+        Set lineShape = CreateJoinedCutline(doc, targetLayer, verticalPath)
+        createdCount = 2
+        Set created(2) = lineShape
         FormatCutline lineShape, outlineWidth, lineColor, solidStyle, noArrow, operation
-    Next i
+    Else
+        For i = firstSegment To horizontalCount
+            operation = "Membuat segmen horizontal"
+            With horizontal(i)
+                Set lineShape = targetLayer.CreateLineSegment(.StartAt, -.Axis, .EndAt, -.Axis)
+            End With
+            createdCount = createdCount + 1
+            Set created(createdCount) = lineShape
+            FormatCutline lineShape, outlineWidth, lineColor, solidStyle, noArrow, operation
+        Next i
+        For i = firstSegment To verticalCount
+            operation = "Membuat segmen vertikal"
+            With vertical(i)
+                Set lineShape = targetLayer.CreateLineSegment(.Axis, -.StartAt, .Axis, -.EndAt)
+            End With
+            createdCount = createdCount + 1
+            Set created(createdCount) = lineShape
+            FormatCutline lineShape, outlineWidth, lineColor, solidStyle, noArrow, operation
+        Next i
+    End If
 
     operation = "Membuat group Cutline"
     For i = 1 To createdCount
@@ -146,6 +190,8 @@ Public Sub ACLCreateBoundingBoxLines(ByVal offsetMm As Double, _
     cutlineGroup.Name = "AutoCutline - Cutline"
     cutlineGroup.Properties.Item(GROUP_PROPERTY, GROUP_ROLE_INDEX) = CUTLINE_GROUP_ROLE
     cutlineGroup.Properties.Item(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX) = targetKey
+    cutlineGroup.Properties.Item(GROUP_PROPERTY, GROUP_MODE_INDEX) = cutMode
+    cutlineGroup.Properties.Item(GROUP_PROPERTY, GROUP_JOIN_LINE_INDEX) = CStr(Abs(CLng(joinLine)))
 
     operation = "Memeriksa posisi target"
     Set sourceLayer = ContiguousTargetLayer(targetRoots, targetLayer.Page)
@@ -229,7 +275,7 @@ Private Sub SelectCutlineGroup(ByVal doc As Document, ByVal cutlineGroup As Shap
     Err.Raise vbObjectError + 5619, , "Group Cutline tidak terpilih. Periksa status kunci group dan layer-nya."
 End Sub
 
-Private Sub ValidateTargetOverlap(ByRef targets() As TargetBounds, ByVal count As Long, ByVal tolerance As Double)
+Private Sub ValidateTargetOverlap(ByRef targets() As ACLTargetBounds, ByVal count As Long, ByVal tolerance As Double)
     Dim i As Long, j As Long
 
     For i = 1 To count - 1
@@ -242,7 +288,7 @@ Private Sub ValidateTargetOverlap(ByRef targets() As TargetBounds, ByVal count A
     Next i
 End Sub
 
-Private Function TargetBoxesOverlap(ByRef a As TargetBounds, ByRef b As TargetBounds, _
+Private Function TargetBoxesOverlap(ByRef a As ACLTargetBounds, ByRef b As ACLTargetBounds, _
                                     ByVal tolerance As Double) As Boolean
     If a.RightX - a.LeftX <= tolerance Or b.RightX - b.LeftX <= tolerance Or _
        a.TopY - a.BottomY <= tolerance Or b.TopY - b.BottomY <= tolerance Then Exit Function
@@ -254,7 +300,7 @@ Private Function TargetBoxesOverlap(ByRef a As TargetBounds, ByRef b As TargetBo
                           Abs(a.BottomY - b.BottomY) > tolerance Or Abs(a.TopY - b.TopY) > tolerance)
 End Function
 
-Private Function CutlineTargetKey(ByRef targets() As TargetBounds, ByVal count As Long) As String
+Private Function CutlineTargetKey(ByRef targets() As ACLTargetBounds, ByVal count As Long) As String
     Dim ids() As ACLCutSegment, parts() As String, i As Long
 
     ReDim ids(1 To count)
@@ -270,20 +316,64 @@ Private Function CutlineTargetKey(ByRef targets() As TargetBounds, ByVal count A
     CutlineTargetKey = Join(parts, ":")
 End Function
 
+Private Function CutlineMode(ByVal kissA As Boolean, ByVal dieA As Boolean, ByVal hiDie As Boolean) As String
+    If kissA Then
+        CutlineMode = KISS_A_MODE
+    ElseIf dieA Then
+        CutlineMode = "DieA"
+    ElseIf hiDie Then
+        CutlineMode = "HiDie"
+    Else
+        CutlineMode = "HiKiss"
+    End If
+End Function
+
+Private Function ReuseIdentityMatches(ByVal group As Shape, ByVal sameTarget As Boolean, _
+                                      ByVal cutMode As String, ByVal joinLine As Boolean) As Boolean
+    Dim hasMode As Boolean, hasJoinLine As Boolean
+
+    With group.Properties
+        hasMode = .Exists(GROUP_PROPERTY, GROUP_MODE_INDEX)
+        hasJoinLine = .Exists(GROUP_PROPERTY, GROUP_JOIN_LINE_INDEX)
+        If Not hasMode And Not hasJoinLine Then
+            ' Legacy groups only had a target key. Preserve the former geometry check for legacy modes.
+            ReuseIdentityMatches = (cutMode <> KISS_A_MODE)
+        ElseIf sameTarget And hasMode And hasJoinLine Then
+            ReuseIdentityMatches = (CStr(.Item(GROUP_PROPERTY, GROUP_MODE_INDEX)) = cutMode And _
+                                    CStr(.Item(GROUP_PROPERTY, GROUP_JOIN_LINE_INDEX)) = CStr(Abs(CLng(joinLine))))
+        End If
+    End With
+End Function
+
 Private Function FindReusableCutline(ByVal page As Page, ByVal targetKey As String, _
+                                      ByVal cutMode As String, ByVal joinLine As Boolean, _
                                       ByRef horizontal() As ACLCutSegment, ByVal horizontalCount As Long, _
                                       ByRef vertical() As ACLCutSegment, ByVal verticalCount As Long, _
+                                      ByRef horizontalPath() As ACLPathPoint, ByRef verticalPath() As ACLPathPoint, _
                                       ByVal firstSegment As Long, ByVal outputCount As Long, _
                                       ByVal outlineWidth As Double, ByVal tolerance As Double) As Shape
     Dim group As Shape, reusableCutline As Shape
     Dim cutlineGroups As New Collection
     Dim horizontalByAxis() As ACLCutSegment, verticalByAxis() As ACLCutSegment
-    Dim overlapIndexReady As Boolean
+    Dim overlapIndexReady As Boolean, sameTarget As Boolean, reusable As Boolean
+    Dim scan As CutlineScan
 
     CollectCutlineGroups page.Shapes, cutlineGroups
     For Each group In cutlineGroups
-        If CutlineGroupMatches(group, horizontal, horizontalCount, vertical, verticalCount, _
-                               firstSegment, outputCount, outlineWidth, tolerance) Then
+        sameTarget = False
+        If group.Properties.Exists(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX) Then
+            sameTarget = (CStr(group.Properties.Item(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX)) = targetKey)
+        End If
+        reusable = False
+        If ReuseIdentityMatches(group, sameTarget, cutMode, joinLine) Then
+            If joinLine Then
+                reusable = JoinedGroupMatches(group, horizontalPath, verticalPath, outlineWidth, tolerance, scan)
+            Else
+                reusable = CutlineGroupMatches(group, horizontal, horizontalCount, vertical, verticalCount, _
+                                               firstSegment, outputCount, outlineWidth, tolerance, scan)
+            End If
+        End If
+        If reusable Then
             If Not group.ParentGroup Is Nothing Then
                 Err.Raise vbObjectError + 5620, , _
                           "Cutline yang sesuai berada di dalam group lain. Periksa group pembungkus sebelum Process ulang."
@@ -301,18 +391,20 @@ Private Function FindReusableCutline(ByVal page As Page, ByVal targetKey As Stri
             End If
             Set reusableCutline = group
         Else
-            If group.Properties.Exists(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX) Then
-                If CStr(group.Properties.Item(GROUP_PROPERTY, GROUP_TARGET_KEY_INDEX)) = targetKey Then
-                    Err.Raise vbObjectError + 5615, , _
-                              "Target ini sudah memiliki Cutline yang berbeda. Pindahkan group lama ke halaman lain atau hapus sebelum Process ulang."
-                End If
+            If sameTarget Then
+                Err.Raise vbObjectError + 5615, , _
+                          "Target ini sudah memiliki Cutline yang berbeda. Pindahkan group lama ke halaman lain atau hapus sebelum Process ulang."
             End If
             If Not overlapIndexReady Then
-                CopyCutlinesByAxis horizontal, firstSegment, horizontalCount, horizontalByAxis
-                CopyCutlinesByAxis vertical, firstSegment, verticalCount, verticalByAxis
+                If joinLine Then
+                    IndexJoinedCutlines horizontalPath, verticalPath, horizontalByAxis, verticalByAxis
+                Else
+                    CopyCutlinesByAxis horizontal, firstSegment, horizontalCount, horizontalByAxis
+                    CopyCutlinesByAxis vertical, firstSegment, verticalCount, verticalByAxis
+                End If
                 overlapIndexReady = True
             End If
-            If CutlineGroupOverlaps(group, horizontalByAxis, verticalByAxis, tolerance) Then
+            If CutlineGroupOverlaps(group, horizontalByAxis, verticalByAxis, tolerance, scan) Then
                 Err.Raise vbObjectError + 5618, , _
                           "Rencana garis potong bertumpuk dengan group Cutline yang sudah ada pada halaman ini. Periksa hasil lama sebelum Process ulang."
             End If
@@ -345,35 +437,117 @@ Private Sub CopyCutlinesByAxis(ByRef planned() As ACLCutSegment, ByVal first As 
     SortSegments byAxis, 1, UBound(byAxis), True
 End Sub
 
+Private Sub IndexJoinedCutlines(ByRef horizontalPath() As ACLPathPoint, ByRef verticalPath() As ACLPathPoint, _
+                                ByRef horizontalByAxis() As ACLCutSegment, ByRef verticalByAxis() As ACLCutSegment)
+    Dim segmentCount As Long, horizontalCount As Long, verticalCount As Long
+
+    segmentCount = UBound(horizontalPath) + UBound(verticalPath) - 2
+    ReDim horizontalByAxis(1 To segmentCount)
+    ReDim verticalByAxis(1 To segmentCount)
+    IndexJoinedPath horizontalPath, horizontalByAxis, horizontalCount, verticalByAxis, verticalCount
+    IndexJoinedPath verticalPath, horizontalByAxis, horizontalCount, verticalByAxis, verticalCount
+    ReDim Preserve horizontalByAxis(1 To horizontalCount)
+    ReDim Preserve verticalByAxis(1 To verticalCount)
+    SortSegments horizontalByAxis, 1, horizontalCount, True
+    SortSegments verticalByAxis, 1, verticalCount, True
+End Sub
+
+Private Sub IndexJoinedPath(ByRef path() As ACLPathPoint, _
+                            ByRef horizontalByAxis() As ACLCutSegment, ByRef horizontalCount As Long, _
+                            ByRef verticalByAxis() As ACLCutSegment, ByRef verticalCount As Long)
+    Dim i As Long
+
+    For i = 2 To UBound(path)
+        If path(i - 1).Y = path(i).Y Then
+            horizontalCount = horizontalCount + 1
+            SetOrderedSegment horizontalByAxis(horizontalCount), -path(i).Y, path(i - 1).X, path(i).X
+        Else
+            verticalCount = verticalCount + 1
+            SetOrderedSegment verticalByAxis(verticalCount), path(i).X, -path(i - 1).Y, -path(i).Y
+        End If
+    Next i
+End Sub
+
+Private Sub SetOrderedSegment(ByRef segment As ACLCutSegment, ByVal axis As Double, _
+                              ByVal startAt As Double, ByVal endAt As Double)
+    SetSegment segment, axis, startAt, endAt
+    If startAt > endAt Then ACLHiDiePlanner.ACLReversePathDirection segment
+End Sub
+
+Private Function ReadCutlineGeometry(ByVal line As Shape, ByRef scan As CutlineScan) As Long
+    Dim key As Long, index As Long, i As Long
+    Dim pathCurve As Curve, path As SubPath, edges As Segments, edge As Segment
+
+    If scan.IndexById Is Nothing Then
+        Set scan.IndexById = CreateObject("Scripting.Dictionary")
+        ReDim scan.Curves(1 To 16)
+    End If
+    key = line.StaticID
+    If scan.IndexById.Exists(key) Then
+        ReadCutlineGeometry = CLng(scan.IndexById.Item(key))
+        Exit Function
+    End If
+
+    scan.Count = scan.Count + 1
+    index = scan.Count
+    If index > UBound(scan.Curves) Then ReDim Preserve scan.Curves(1 To index * 2)
+    Set pathCurve = line.DisplayCurve
+    If pathCurve.SubPaths.Count = 1 Then
+        Set path = pathCurve.SubPaths(1)
+        scan.Curves(index).SingleOpenPath = Not path.Closed
+        Set edges = path.Segments
+    Else
+        Set edges = pathCurve.Segments
+    End If
+
+    With scan.Curves(index)
+        .SegmentCount = edges.Count
+        If .SegmentCount > 0 Then ReDim .Edges(1 To .SegmentCount)
+        For Each edge In edges
+            If edge.Type = cdrLineSegment Then
+                i = i + 1
+                edge.StartNode.GetPosition .Edges(i).First.X, .Edges(i).First.Y
+                edge.EndNode.GetPosition .Edges(i).Last.X, .Edges(i).Last.Y
+            End If
+        Next edge
+        .StraightEdgeCount = i
+    End With
+    scan.IndexById.Add key, index
+    ReadCutlineGeometry = index
+End Function
+
 Private Function CutlineGroupOverlaps(ByVal candidate As Shape, ByRef horizontalByAxis() As ACLCutSegment, _
-                                      ByRef verticalByAxis() As ACLCutSegment, ByVal tolerance As Double) As Boolean
-    Dim child As Shape, curve As Curve, edge As Segment
+                                      ByRef verticalByAxis() As ACLCutSegment, ByVal tolerance As Double, _
+                                      ByRef scan As CutlineScan) As Boolean
+    Dim child As Shape, index As Long, i As Long
     Dim startX As Double, startY As Double, endX As Double, endY As Double
 
     Select Case candidate.Type
         Case cdrGroupShape
             For Each child In candidate.Shapes
-                If CutlineGroupOverlaps(child, horizontalByAxis, verticalByAxis, tolerance) Then
+                If CutlineGroupOverlaps(child, horizontalByAxis, verticalByAxis, tolerance, scan) Then
                     CutlineGroupOverlaps = True
                     Exit Function
                 End If
             Next child
         Case cdrCurveShape
-            Set curve = candidate.DisplayCurve
-            For Each edge In curve.Segments
-                If edge.Type = cdrLineSegment Then
-                    edge.StartNode.GetPosition startX, startY
-                    edge.EndNode.GetPosition endX, endY
-                    If Abs(startY - endY) <= tolerance And Abs(startX - endX) > tolerance Then
-                        CutlineGroupOverlaps = CutlineOverlapsOnAxis(horizontalByAxis, -(startY + endY) / 2#, _
-                                                                    startX, endX, tolerance)
-                    ElseIf Abs(startX - endX) <= tolerance And Abs(startY - endY) > tolerance Then
-                        CutlineGroupOverlaps = CutlineOverlapsOnAxis(verticalByAxis, (startX + endX) / 2#, _
-                                                                    -startY, -endY, tolerance)
-                    End If
-                    If CutlineGroupOverlaps Then Exit Function
+            index = ReadCutlineGeometry(candidate, scan)
+            For i = 1 To scan.Curves(index).StraightEdgeCount
+                With scan.Curves(index).Edges(i)
+                    startX = .First.X
+                    startY = .First.Y
+                    endX = .Last.X
+                    endY = .Last.Y
+                End With
+                If Abs(startY - endY) <= tolerance And Abs(startX - endX) > tolerance Then
+                    CutlineGroupOverlaps = CutlineOverlapsOnAxis(horizontalByAxis, -(startY + endY) / 2#, _
+                                                                startX, endX, tolerance)
+                ElseIf Abs(startX - endX) <= tolerance And Abs(startY - endY) > tolerance Then
+                    CutlineGroupOverlaps = CutlineOverlapsOnAxis(verticalByAxis, (startX + endX) / 2#, _
+                                                                -startY, -endY, tolerance)
                 End If
-            Next edge
+                If CutlineGroupOverlaps Then Exit Function
+            Next i
     End Select
 End Function
 
@@ -416,20 +590,22 @@ Private Function CutlineGroupMatches(ByVal group As Shape, ByRef horizontal() As
                                      ByVal horizontalCount As Long, ByRef vertical() As ACLCutSegment, _
                                      ByVal verticalCount As Long, ByVal firstSegment As Long, _
                                      ByVal outputCount As Long, ByVal outlineWidth As Double, _
-                                     ByVal tolerance As Double) As Boolean
+                                     ByVal tolerance As Double, ByRef scan As CutlineScan) As Boolean
     Dim index As Long, i As Long
 
     If group.Shapes.Count <> outputCount Then Exit Function
     index = outputCount   ' The cutting order starts at the back of the group.
     For i = firstSegment To horizontalCount
         With horizontal(i)
-            If Not CutlineMatches(group.Shapes(index), .StartAt, -.Axis, .EndAt, -.Axis, outlineWidth, tolerance) Then Exit Function
+            If Not CutlineMatches(group.Shapes(index), .StartAt, -.Axis, .EndAt, -.Axis, _
+                                   outlineWidth, tolerance, scan) Then Exit Function
         End With
         index = index - 1
     Next i
     For i = firstSegment To verticalCount
         With vertical(i)
-            If Not CutlineMatches(group.Shapes(index), .Axis, -.StartAt, .Axis, -.EndAt, outlineWidth, tolerance) Then Exit Function
+            If Not CutlineMatches(group.Shapes(index), .Axis, -.StartAt, .Axis, -.EndAt, _
+                                   outlineWidth, tolerance, scan) Then Exit Function
         End With
         index = index - 1
     Next i
@@ -438,20 +614,55 @@ End Function
 
 Private Function CutlineMatches(ByVal line As Shape, ByVal startX As Double, ByVal startY As Double, _
                                 ByVal endX As Double, ByVal endY As Double, _
-                                ByVal outlineWidth As Double, ByVal tolerance As Double) As Boolean
-    Dim pathCurve As Curve, path As SubPath, ink As Color, arrow As ArrowHead
-    Dim x As Double, y As Double
+                                ByVal outlineWidth As Double, ByVal tolerance As Double, _
+                                ByRef scan As CutlineScan) As Boolean
+    Dim index As Long
 
     If line.Type <> cdrCurveShape Then Exit Function
-    Set pathCurve = line.DisplayCurve
-    If pathCurve.SubPaths.Count <> 1 Then Exit Function
-    Set path = pathCurve.SubPaths(1)
-    If path.Closed Or path.Segments.Count <> 1 Then Exit Function
-    If path.Segments(1).Type <> cdrLineSegment Then Exit Function
-    path.StartNode.GetPosition x, y
-    If Abs(x - startX) > tolerance Or Abs(y - startY) > tolerance Then Exit Function
-    path.EndNode.GetPosition x, y
-    If Abs(x - endX) > tolerance Or Abs(y - endY) > tolerance Then Exit Function
+    index = ReadCutlineGeometry(line, scan)
+    With scan.Curves(index)
+        If Not .SingleOpenPath Or .SegmentCount <> 1 Or .StraightEdgeCount <> 1 Then Exit Function
+        If Not EdgeMatches(.Edges(1), startX, startY, endX, endY, tolerance) Then Exit Function
+    End With
+    CutlineMatches = CutlineStyleMatches(line, outlineWidth, tolerance)
+End Function
+
+Private Function JoinedGroupMatches(ByVal group As Shape, _
+                                    ByRef horizontalPath() As ACLPathPoint, ByRef verticalPath() As ACLPathPoint, _
+                                    ByVal outlineWidth As Double, ByVal tolerance As Double, _
+                                    ByRef scan As CutlineScan) As Boolean
+    If group.Shapes.Count <> 2 Then Exit Function
+    If Not JoinedPathMatches(group.Shapes(2), horizontalPath, outlineWidth, tolerance, scan) Then Exit Function
+    JoinedGroupMatches = JoinedPathMatches(group.Shapes(1), verticalPath, outlineWidth, tolerance, scan)
+End Function
+
+Private Function JoinedPathMatches(ByVal line As Shape, ByRef points() As ACLPathPoint, _
+                                   ByVal outlineWidth As Double, ByVal tolerance As Double, _
+                                   ByRef scan As CutlineScan) As Boolean
+    Dim index As Long, i As Long
+
+    If line.Type <> cdrCurveShape Then Exit Function
+    index = ReadCutlineGeometry(line, scan)
+    With scan.Curves(index)
+        If Not .SingleOpenPath Or .SegmentCount <> UBound(points) - 1 Or _
+           .StraightEdgeCount <> .SegmentCount Then Exit Function
+        For i = 1 To .SegmentCount
+            If Not EdgeMatches(.Edges(i), points(i).X, points(i).Y, _
+                               points(i + 1).X, points(i + 1).Y, tolerance) Then Exit Function
+        Next i
+    End With
+    JoinedPathMatches = CutlineStyleMatches(line, outlineWidth, tolerance)
+End Function
+
+Private Function EdgeMatches(ByRef edge As CutlineEdge, ByVal startX As Double, ByVal startY As Double, _
+                             ByVal endX As Double, ByVal endY As Double, ByVal tolerance As Double) As Boolean
+    EdgeMatches = Abs(edge.First.X - startX) <= tolerance And Abs(edge.First.Y - startY) <= tolerance And _
+                  Abs(edge.Last.X - endX) <= tolerance And Abs(edge.Last.Y - endY) <= tolerance
+End Function
+
+Private Function CutlineStyleMatches(ByVal line As Shape, ByVal outlineWidth As Double, _
+                                     ByVal tolerance As Double) As Boolean
+    Dim ink As Color, arrow As ArrowHead
 
     If line.Fill.Type <> cdrNoFill Then Exit Function
     With line.Outline
@@ -469,7 +680,19 @@ Private Function CutlineMatches(ByVal line As Shape, ByVal startX As Double, ByV
         Set ink = .Color
     End With
     If ink.Type <> cdrColorCMYK Then Exit Function
-    CutlineMatches = (ink.CMYKCyan = 0 And ink.CMYKMagenta = 100 And ink.CMYKYellow = 100 And ink.CMYKBlack = 0)
+    CutlineStyleMatches = (ink.CMYKCyan = 0 And ink.CMYKMagenta = 100 And ink.CMYKYellow = 100 And ink.CMYKBlack = 0)
+End Function
+
+Private Function CreateJoinedCutline(ByVal doc As Document, ByVal layer As Layer, _
+                                     ByRef points() As ACLPathPoint) As Shape
+    Dim cutCurve As Curve, path As SubPath, i As Long
+
+    Set cutCurve = Application.CreateCurve(doc)
+    Set path = cutCurve.CreateSubPath(points(1).X, points(1).Y)
+    For i = 2 To UBound(points)
+        path.AppendLineSegment points(i).X, points(i).Y
+    Next i
+    Set CreateJoinedCutline = layer.CreateCurve(cutCurve)
 End Function
 
 Private Function ContiguousTargetLayer(ByVal targets As ShapeRange, ByVal targetPage As Page) As Layer
@@ -533,10 +756,10 @@ Private Sub GroupInStackOrder(ByVal members As ShapeRange, ByVal layer As Layer,
     Next i
 End Sub
 
-Private Sub PlanDieAMarks(ByRef targets() As TargetBounds, ByVal count As Long, _
+Private Sub PlanDieAMarks(ByRef targets() As ACLTargetBounds, ByVal count As Long, _
                           ByVal unitPerMm As Double, ByVal offset As Double, ByVal reverseVertical As Boolean, _
                           ByRef horizontalMark As ACLCutSegment, ByRef verticalMark As ACLCutSegment)
-    Dim bounds As TargetBounds
+    Dim bounds As ACLTargetBounds
     Dim length As Double, gap As Double, minimumGap As Double
     Dim horizontalInset As Double, verticalInset As Double
     Dim width As Double, height As Double, markStart As Double
@@ -566,8 +789,8 @@ Private Sub PlanDieAMarks(ByRef targets() As TargetBounds, ByVal count As Long, 
     End If
 End Sub
 
-Private Function CombinedTargetBounds(ByRef targets() As TargetBounds, ByVal count As Long) As TargetBounds
-    Dim bounds As TargetBounds, i As Long
+Private Function CombinedTargetBounds(ByRef targets() As ACLTargetBounds, ByVal count As Long) As ACLTargetBounds
+    Dim bounds As ACLTargetBounds, i As Long
 
     bounds = targets(1)
     For i = 2 To count
@@ -609,7 +832,7 @@ Private Sub ReversePathOrder(ByRef segments() As ACLCutSegment, ByVal first As L
 End Sub
 
 Private Sub ReadBoundingBoxEdges(ByVal selectedShapes As ShapeRange, _
-                                 ByVal targetRoots As ShapeRange, ByRef targets() As TargetBounds, ByRef targetCount As Long, _
+                                 ByVal targetRoots As ShapeRange, ByRef targets() As ACLTargetBounds, ByRef targetCount As Long, _
                                  ByRef horizontal() As ACLCutSegment, ByRef vertical() As ACLCutSegment)
     Dim sourceShape As Shape
     Dim edgeIndex As Long, i As Long, previousCount As Long
@@ -636,7 +859,7 @@ Private Sub ReadBoundingBoxEdges(ByVal selectedShapes As ShapeRange, _
     Next i
 End Sub
 
-Private Sub CollectTargetBounds(ByVal sourceShape As Shape, ByRef targets() As TargetBounds, ByRef targetCount As Long)
+Private Sub CollectTargetBounds(ByVal sourceShape As Shape, ByRef targets() As ACLTargetBounds, ByRef targetCount As Long)
     Dim member As Shape
     Dim x As Double, y As Double, width As Double, height As Double
 
@@ -670,7 +893,7 @@ Private Function AutoCutlineGroupRole(ByVal sourceShape As Shape) As String
     End If
 End Function
 
-Private Function PlanCutSegments(ByRef segments() As ACLCutSegment, ByRef targets() As TargetBounds, _
+Private Function PlanCutSegments(ByRef segments() As ACLCutSegment, ByRef targets() As ACLTargetBounds, _
                                  ByVal targetCount As Long, ByVal offset As Double, _
                                  ByVal tolerance As Double, ByVal isHorizontal As Boolean) As Long
     Dim count As Long, i As Long
@@ -685,7 +908,7 @@ Private Function PlanCutSegments(ByRef segments() As ACLCutSegment, ByRef target
     PlanCutSegments = count
 End Function
 
-Private Sub ExtendCutSegment(ByRef segment As ACLCutSegment, ByRef targets() As TargetBounds, _
+Private Sub ExtendCutSegment(ByRef segment As ACLCutSegment, ByRef targets() As ACLTargetBounds, _
                              ByVal targetCount As Long, ByVal offset As Double, _
                              ByVal tolerance As Double, ByVal isHorizontal As Boolean)
     Dim startAt As Double, endAt As Double
