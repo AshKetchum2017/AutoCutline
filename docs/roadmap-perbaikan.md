@@ -56,3 +56,5 @@ Pemisahan pesan reuse dan modul planner sudah diterapkan. Mock pesan dan replay 
 **Metadata clipping.** `SetSegment` mereset `StartClipped` dan `EndClipped` ketika menulis hasil merge. Pada pipeline saat ini, kedua flag dipakai selama merge akhir. Jika hasil merge akan dipakai kembali untuk keputusan geometri, pertahankan flag pada ujung luar hasil merge, tukar keduanya saat membalik arah path, dan tambah uji merge kedua. Risiko ini masih bersyarat pada perluasan pipeline.
 
 Evaluasi kandidat attachment per lokasi setelah tersedia baseline regresi untuk planner yang sudah dipisah.
+
+Pengembangan mode baru dan Join Line direncanakan di [Roadmap Kiss A](roadmap-kiss-a.md).

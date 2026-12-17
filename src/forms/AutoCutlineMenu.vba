@@ -1,7 +1,16 @@
 Option Explicit
 
+Private Sub chkJoinLine_Click()
+
+End Sub
+
 Private Sub chkReverse_Click()
     ' Reverse hanya aktif pada mode Die A dan membalik arah serta Z-order segmen vertikal per kolom.
+End Sub
+
+
+Private Sub optKissA_Click()
+
 End Sub
 
 Private Sub UserForm_Initialize()
